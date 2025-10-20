@@ -41,12 +41,12 @@ class ActivityStatsViewModel @Inject constructor(
             java.time.Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
         }.mapValues { entry ->
             // Summiert die Wiederholungen für jeden Tag
-            entry.value.sumOf { it.repsCompleted }
+            entry.value.sumOf { it.valueCompleted }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val totalVolume: StateFlow<Int> = workoutSetsForCategory.map { sets ->
-        sets.sumOf { it.repsCompleted }
+        sets.sumOf { it.valueCompleted }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     // Hier könnten weitere Statistiken hinzugefügt werden (z.B. wöchentliches Volumen etc.)

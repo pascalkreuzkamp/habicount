@@ -13,4 +13,15 @@ class Converters {
     fun dateToTimestamp(date: Date?): Long? {
         return date?.time
     }
+
+    // --- Hinzugefügt ---
+    @TypeConverter
+    fun fromActivityType(value: String?): ActivityType? {
+        return value?.let { ActivityType.valueOf(it) }
+    }
+
+    @TypeConverter
+    fun activityTypeToString(activityType: ActivityType?): String? {
+        return activityType?.name
+    }
 }

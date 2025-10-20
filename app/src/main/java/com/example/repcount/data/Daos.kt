@@ -20,6 +20,9 @@ interface ExerciseCategoryDao {
 
     @Query("SELECT * FROM exercise_categories WHERE id = :id")
     fun getCategoryById(id: Int): Flow<ExerciseCategory>
+
+    @Delete // Hinzugefügt
+    suspend fun delete(exerciseCategory: ExerciseCategory)
 }
 
 @Dao
@@ -36,13 +39,13 @@ interface WorkoutSetDao {
     @Query("SELECT * FROM workout_sets WHERE categoryId = :categoryId AND timestamp >= :startTime AND timestamp < :endTime")
     fun getSetsForDay(categoryId: Int, startTime: Long, endTime: Long): Flow<List<WorkoutSet>>
 
-    @Query("SELECT SUM(repsCompleted) FROM workout_sets WHERE timestamp >= :startTime AND timestamp < :endTime")
+    @Query("SELECT SUM(valueCompleted) FROM workout_sets WHERE timestamp >= :startTime AND timestamp < :endTime")
     fun getTotalRepsForDay(startTime: Long, endTime: Long): Flow<Int>
 
-    @Query("SELECT SUM(repsCompleted) FROM workout_sets WHERE categoryId = :categoryId AND timestamp >= :startTime AND timestamp < :endTime")
+    @Query("SELECT SUM(valueCompleted) FROM workout_sets WHERE categoryId = :categoryId AND timestamp >= :startTime AND timestamp < :endTime")
     fun getTotalRepsForCategoryOnDay(categoryId: Int, startTime: Long, endTime: Long): Flow<Int>
 
-    @Query("SELECT SUM(repsCompleted) FROM workout_sets WHERE timestamp >= :startTime AND timestamp <= :endTime")
+    @Query("SELECT SUM(valueCompleted) FROM workout_sets WHERE timestamp >= :startTime AND timestamp <= :endTime")
     fun getTotalRepsForWeek(startTime: Long, endTime: Long): Flow<Int>
 
     @Query("SELECT * FROM workout_sets")

@@ -1,18 +1,30 @@
 package com.example.repcount.ui
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.util.Log // Import hinzufügen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.repcount.data.ActivityType
 import com.example.repcount.data.DailyLogDao
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow // Sicherstellen, dass Flow importiert ist
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull // Import hinzufügen
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -20,13 +32,38 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
 
+
+// Enum für den Timer-Status (bleibt gleich)
+enum class TimerState {
+    IDLE, COUNTDOWN, RUNNING, FINISHED
+}
+
+
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val exerciseCategoryDao: ExerciseCategoryDao,
     private val workoutSetDao: WorkoutSetDao,
-    private val dailyLogDao: DailyLogDao
+    private val dailyLogDao: DailyLogDao,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
+    // --- Timer States (bleiben gleich) ---
+    private val _timerState = MutableStateFlow(TimerState.IDLE)
+    val timerState: StateFlow<TimerState> = _timerState.asStateFlow()
+
+    private val _timerTargetSeconds = MutableStateFlow(0)
+    val timerTargetSeconds: StateFlow<Int> = _timerTargetSeconds.asStateFlow()
+
+    private val _timerRemainingSeconds = MutableStateFlow(0f)
+    val timerRemainingSeconds: StateFlow<Float> = _timerRemainingSeconds.asStateFlow()
+
+    private val _countdownRemainingSeconds = MutableStateFlow(0)
+    val countdownRemainingSeconds: StateFlow<Int> = _countdownRemainingSeconds.asStateFlow()
+
+    private var timerJob: Job? = null
+    private var currentTimerCategory: ExerciseCategory? = null
+
+    // --- Bestehende Logik ---
     val dashboardItems: StateFlow<List<DashboardItem>> = exerciseCategoryDao.getAllCategories()
         .flatMapLatest { categories ->
             if (categories.isEmpty()) {
@@ -36,10 +73,16 @@ class DashboardViewModel @Inject constructor(
                     val setsFlow: Flow<List<WorkoutSet>> = workoutSetDao.getSetsForDay(category.id, getStartOfDay(), getEndOfDay())
 
                     setsFlow.map { sets ->
-                        val repsToday = sets.sumOf { it.repsCompleted }
+                        val valueToday = sets.sumOf { it.valueCompleted }
+                        val weightToday = if (category.activityType == ActivityType.WEIGHTED && sets.isNotEmpty()) {
+                            sets.mapNotNull { it.weightUsed }.average().toFloat()
+                        } else {
+                            null
+                        }
                         DashboardItem(
                             category = category,
-                            repsToday = repsToday
+                            valueToday = valueToday,
+                            weightToday = weightToday
                         )
                     }
                 }
@@ -50,30 +93,136 @@ class DashboardViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun addWorkoutSet(item: DashboardItem) {
-        viewModelScope.launch {
+       addWorkoutSetInternal(item.category)
+    }
+
+    private fun addWorkoutSetInternal(category: ExerciseCategory) {
+         viewModelScope.launch {
             val newSet = WorkoutSet(
-                categoryId = item.category.id,
-                repsCompleted = item.category.repsPerSet,
+                categoryId = category.id,
+                valueCompleted = category.targetValuePerSet,
+                weightUsed = if (category.activityType == ActivityType.WEIGHTED) category.targetWeight else null,
                 timestamp = System.currentTimeMillis()
             )
             workoutSetDao.insert(newSet)
         }
     }
 
-    fun addActivity(name: String, dailyGoal: String, repsPerSet: String) {
+
+    // --- Timer-Funktionen ---
+
+    // Funktion zum Löschen einer Aktivität hinzugefügt
+    fun deleteActivity(category: ExerciseCategory) {
         viewModelScope.launch {
-            val goal = dailyGoal.toIntOrNull() ?: 0
-            val reps = repsPerSet.toIntOrNull() ?: 0
+            exerciseCategoryDao.delete(category)
+        }
+    }
+    fun startTimerFlow(category: ExerciseCategory) { // Parameter Typ ist korrekt: ExerciseCategory
+        if (_timerState.value != TimerState.IDLE || category.activityType != ActivityType.TIME || category.targetValuePerSet <= 0) {
+            return
+        }
+        
+        currentTimerCategory = category
+        _timerTargetSeconds.value = category.targetValuePerSet
+        _timerRemainingSeconds.value = category.targetValuePerSet.toFloat()
+        _countdownRemainingSeconds.value = 3
+
+        timerJob = viewModelScope.launch {
+            _timerState.value = TimerState.COUNTDOWN
+            for (i in 3 downTo 1) {
+                _countdownRemainingSeconds.value = i
+                delay(1000)
+            }
+
+            _timerState.value = TimerState.RUNNING
+            val target = category.targetValuePerSet
+            val updateIntervalMs = 100L
+            val totalSteps = (target * 1000 / updateIntervalMs).toInt()
+
+            for (step in totalSteps downTo 0) {
+                _timerRemainingSeconds.value = step * updateIntervalMs / 1000f
+                delay(updateIntervalMs)
+            }
+
+            currentTimerCategory?.let { addWorkoutSetInternal(it) }
+            vibrate(context)
+            _timerState.value = TimerState.FINISHED
+            delay(1000)
+            _timerState.value = TimerState.IDLE
+            currentTimerCategory = null
+        }
+    }
+
+
+    fun cancelTimer() {
+       timerJob?.cancel()
+        timerJob = null
+        _timerState.value = TimerState.IDLE
+        currentTimerCategory = null
+        _timerRemainingSeconds.value = 0f
+        _countdownRemainingSeconds.value = 0
+        _timerTargetSeconds.value = 0
+    }
+
+    private fun vibrate(context: Context) {
+       val duration = 200L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager?
+            vibratorManager?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator?
+            if (vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(duration)
+                }
+            }
+        }
+    }
+
+    // NEUE Funktion zum Starten via NFC
+    suspend fun startTimerFromNfc(categoryId: Int) {
+        val category = exerciseCategoryDao.getCategoryById(categoryId).firstOrNull()
+        if (category != null) {
+            Log.d("DashboardViewModel", "Starte Timer via NFC für Kategorie: ${category.name}")
+            startTimerFlow(category)
+        } else {
+            Log.w("DashboardViewModel", "Konnte Timer via NFC nicht starten, Kategorie ID $categoryId nicht gefunden.")
+        }
+    }
+
+
+    fun addActivity(
+        name: String,
+        type: ActivityType,
+        dailyTarget: String,
+        valuePerSet: String,
+        weight: String?
+    ) {
+       viewModelScope.launch {
+            val target = dailyTarget.toIntOrNull() ?: 0
+            val value = valuePerSet.toIntOrNull() ?: 0
+            val weightFloat = if (type == ActivityType.WEIGHTED) weight?.toFloatOrNull() else null
+
             if (name.isNotBlank()) {
                 exerciseCategoryDao.insert(
-                    ExerciseCategory(name = name, dailyGoal = goal, repsPerSet = reps)
+                    ExerciseCategory(
+                        name = name,
+                        activityType = type,
+                        dailyTargetValue = target,
+                        targetValuePerSet = value,
+                        targetWeight = weightFloat
+                    )
                 )
             }
         }
     }
 
     private fun getStartOfDay(): Long {
-        val calendar = Calendar.getInstance()
+       val calendar = Calendar.getInstance()
         calendar.set(Calendar.HOUR_OF_DAY, 0)
         calendar.set(Calendar.MINUTE, 0)
         calendar.set(Calendar.SECOND, 0)
@@ -82,7 +231,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     private fun getEndOfDay(): Long {
-        val calendar = Calendar.getInstance()
+       val calendar = Calendar.getInstance()
         calendar.set(Calendar.HOUR_OF_DAY, 23)
         calendar.set(Calendar.MINUTE, 59)
         calendar.set(Calendar.SECOND, 59)

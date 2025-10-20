@@ -8,6 +8,8 @@ data class ExerciseCategory(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     val name: String,
-    val dailyGoal: Int,
-    val repsPerSet: Int
+    val activityType: ActivityType = ActivityType.REPETITION, // Hinzugefügt
+    val dailyTargetValue: Int, // Umbenannt von dailyGoal
+    val targetValuePerSet: Int, // Umbenannt von repsPerSet
+    val targetWeight: Float? = null // Hinzugefügt (für WEIGHTED)
 )

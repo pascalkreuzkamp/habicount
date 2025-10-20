@@ -1,11 +1,14 @@
 package com.example.repcount.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,11 +18,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,64 +44,134 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.example.repcount.data.ActivityType
+import com.example.repcount.data.ExerciseCategory
 
- @OptIn(ExperimentalMaterial3Api::class)
- @Composable
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
     navController: NavController
 ) {
     val dashboardItems by viewModel.dashboardItems.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showDeleteActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
+
+    val timerState by viewModel.timerState.collectAsState()
+    val countdownRemaining by viewModel.countdownRemainingSeconds.collectAsState()
+    val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
+    val timerTarget by viewModel.timerTargetSeconds.collectAsState()
 
     if (showAddDialog) {
         AddActivityDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, goal, reps ->
-                viewModel.addActivity(name, goal, reps)
+            onConfirm = { name, type, dailyTarget, valuePerSet, weight ->
+                viewModel.addActivity(name, type, dailyTarget, valuePerSet, weight)
                 showAddDialog = false
             }
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("RepCount") },
-                actions = {
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Activity")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        LazyColumn(modifier = Modifier.padding(padding)) {
-            items(dashboardItems) { item ->
-                DashboardItemView(
-                    item = item,
-                    onAddSet = viewModel::addWorkoutSet,
-                    onClickItem = {
-                        navController.navigate("detail/${item.category.id}")
+    if (showDeleteActivityDialog != null) {
+        DeleteActivityConfirmationDialog(
+            category = showDeleteActivityDialog!!,
+            onDismiss = { showDeleteActivityDialog = null },
+            onConfirm = {
+                viewModel.deleteActivity(showDeleteActivityDialog!!)
+                showDeleteActivityDialog = null
+            }
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Dashboard") },
+                    actions = {
+                        IconButton(onClick = { showAddDialog = true }) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Activity")
+                        }
                     }
                 )
             }
+        ) { padding ->
+            LazyColumn(modifier = Modifier.padding(padding)) {
+                items(dashboardItems, key = { it.category.id }) { item ->
+                    DashboardItemView(
+                        item = item,
+                        onAddSet = viewModel::addWorkoutSet,
+                        onStartTimeSet = { dashboardItem -> viewModel.startTimerFlow(dashboardItem.category) },
+                        onClickItem = { navController.navigate("detail/${item.category.id}") },
+                        onLongClick = { dashboardItem -> showDeleteActivityDialog = dashboardItem.category }
+                    )
+                }
+            }
         }
+
+        TimerOverlay(
+            timerState = timerState,
+            countdownRemainingSeconds = countdownRemaining,
+            timerRemainingSeconds = timerRemaining,
+            timerTargetSeconds = timerTarget,
+            onCancel = viewModel::cancelTimer
+        )
     }
 }
 
- @Composable
+@Composable
+fun DeleteActivityConfirmationDialog(
+    category: ExerciseCategory,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aktivität löschen?") },
+        text = { Text("Möchtest du die Aktivität '${category.name}' und alle zugehörigen Einträge wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.") },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Löschen")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Abbrechen")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun AddActivityDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String) -> Unit
+    onConfirm: (String, ActivityType, String, String, String?) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var dailyGoal by remember { mutableStateOf("") }
-    var repsPerSet by remember { mutableStateOf("") }
+    var dailyTarget by remember { mutableStateOf("") }
+    var valuePerSet by remember { mutableStateOf("") }
+    var weight by remember { mutableStateOf<String?>(null) }
+    var selectedType by remember { mutableStateOf(ActivityType.REPETITION) }
+    var isDropdownExpanded by remember { mutableStateOf(false) }
+    val activityTypes = ActivityType.values()
+
+    val dailyTargetLabel = when (selectedType) {
+        ActivityType.TIME -> "Tagesziel (Sek.)"
+        else -> "Tagesziel (Wdh.)"
+    }
+    val valuePerSetLabel = when (selectedType) {
+        ActivityType.TIME -> "Dauer pro Satz (Sek.)"
+        else -> "Wdh. pro Satz"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -103,26 +181,73 @@ fun AddActivityDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") }
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ExposedDropdownMenuBox(
+                    expanded = isDropdownExpanded,
+                    onExpandedChange = { isDropdownExpanded = it },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = selectedType.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Aktivitätstyp") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDropdownExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = isDropdownExpanded,
+                        onDismissRequest = { isDropdownExpanded = false }
+                    ) {
+                        activityTypes.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type.name) },
+                                onClick = {
+                                    selectedType = type
+                                    isDropdownExpanded = false
+                                    if (type != ActivityType.WEIGHTED) {
+                                        weight = null
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = dailyTarget,
+                    onValueChange = { dailyTarget = it },
+                    label = { Text(dailyTargetLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = dailyGoal,
-                    onValueChange = { dailyGoal = it },
-                    label = { Text("Tagesziel") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    value = valuePerSet,
+                    onValueChange = { valuePerSet = it },
+                    label = { Text(valuePerSetLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = repsPerSet,
-                    onValueChange = { repsPerSet = it },
-                    label = { Text("Wdh. pro Satz") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
+                if (selectedType == ActivityType.WEIGHTED) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = weight ?: "",
+                        onValueChange = { weight = it.ifBlank { null } },
+                        label = { Text("Gewicht (z.B. kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, dailyGoal, repsPerSet) }) {
+            Button(onClick = { onConfirm(name, selectedType, dailyTarget, valuePerSet, weight) }) {
                 Text("Hinzufügen")
             }
         },
@@ -134,41 +259,85 @@ fun AddActivityDialog(
     )
 }
 
-// AutoregulationDialog entfernt
-
- @Composable
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun DashboardItemView(
     item: DashboardItem,
     onAddSet: (DashboardItem) -> Unit,
-    onClickItem: () -> Unit
+    onStartTimeSet: (DashboardItem) -> Unit,
+    onClickItem: () -> Unit,
+    onLongClick: (DashboardItem) -> Unit
 ) {
+    val category = item.category
+    val valueSuffix = when (category.activityType) {
+        ActivityType.TIME -> " Sek."
+        else -> " Wdh."
+    }
+    val targetValuePerSetSuffix = when (category.activityType) {
+         ActivityType.TIME -> " Sek./Satz"
+         ActivityType.WEIGHTED -> " Wdh./Satz @ ${category.targetWeight ?: "-"} kg"
+         else -> " Wdh./Satz"
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(8.dp)
-            .clickable { onClickItem() } // Karte klickbar gemacht
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .defaultMinSize(minHeight = 120.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClickItem() },
+                    onLongPress = { onLongClick(item) }
+                )
+            }
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = item.category.name, style = MaterialTheme.typography.headlineMedium)
-                // Level-Text entfernt
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(text = category.name, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = "Ziel: ${category.dailyTargetValue}${valueSuffix}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "${category.targetValuePerSet}${targetValuePerSetSuffix}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
-            Box(contentAlignment = Alignment.Center) {
-                val progress = if (item.category.dailyGoal > 0) {
-                    item.repsToday.toFloat() / item.category.dailyGoal.toFloat()
+
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+               val progress = if (category.dailyTargetValue > 0) {
+                    item.valueToday.toFloat() / category.dailyTargetValue.toFloat()
                 } else 0f
 
                 CircularProgressIndicator(
-                    progress = progress,
+                    progress = progress.coerceIn(0f, 1f),
                     modifier = Modifier.size(64.dp)
                 )
-                Text(text = "${item.repsToday} / ${item.category.dailyGoal}")
+                Text(text = "${item.valueToday}${valueSuffix.trim()}", style = MaterialTheme.typography.bodySmall)
             }
-            IconButton(onClick = { onAddSet(item) }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Set")
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (category.activityType == ActivityType.TIME) {
+                    IconButton(onClick = { onStartTimeSet(item) }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Start Timer Set")
+                    }
+
+                    IconButton(onClick = { onAddSet(item) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Add Set")
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    IconButton(onClick = { onAddSet(item) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Add Set")
+                    }
+                     Spacer(modifier = Modifier.height(24.dp))
+                }
             }
         }
     }

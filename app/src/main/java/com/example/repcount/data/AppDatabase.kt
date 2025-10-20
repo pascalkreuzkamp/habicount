@@ -2,6 +2,7 @@ package com.example.repcount.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters // Sicherstellen, dass der Import da ist
 
 @Database(
     entities = [
@@ -9,10 +10,10 @@ import androidx.room.RoomDatabase
         WorkoutSet::class,
         DailyLog::class
     ],
-    version = 1, // Zurücksetzen oder erhöhen und fallbackToDestructiveMigration verwenden
-    exportSchema = false
+    version = 2, // Version erhöht
+    exportSchema = false // oder true und Schema exportieren
 )
-@androidx.room.TypeConverters(com.example.repcount.data.Converters::class)
+@TypeConverters(Converters::class) // Sicherstellen, dass der Konverter referenziert wird
 abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseCategoryDao(): ExerciseCategoryDao
     abstract fun workoutSetDao(): WorkoutSetDao

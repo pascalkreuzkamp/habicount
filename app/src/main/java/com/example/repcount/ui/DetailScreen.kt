@@ -50,6 +50,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
+import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.WorkoutSet
@@ -73,42 +74,58 @@ class DetailViewModel @Inject constructor(
 
     val categoryId: Int = savedStateHandle.get<Int>("categoryId") ?: 0
 
-    val category: StateFlow<ExerciseCategory?> =
+    val category: StateFlow<ExerciseCategory?> = 
         exerciseCategoryDao.getCategoryById(categoryId)
             .filterNotNull()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val workoutSets: StateFlow<List<WorkoutSet>> =
+    val workoutSets: StateFlow<List<WorkoutSet>> = 
         workoutSetDao.getSetsForCategory(categoryId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun updateCategory(name: String, dailyGoal: String, repsPerSet: String) {
+    fun updateCategory(name: String, dailyTarget: String, valuePerSet: String, weight: String?) {
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
             val updatedCategory = currentCategory.copy(
                 name = name,
-                dailyGoal = dailyGoal.toIntOrNull() ?: currentCategory.dailyGoal,
-                repsPerSet = repsPerSet.toIntOrNull() ?: currentCategory.repsPerSet
+                dailyTargetValue = dailyTarget.toIntOrNull() ?: currentCategory.dailyTargetValue,
+                targetValuePerSet = valuePerSet.toIntOrNull() ?: currentCategory.targetValuePerSet,
+                targetWeight = if (currentCategory.activityType == ActivityType.WEIGHTED) {
+                    weight?.toFloatOrNull() ?: currentCategory.targetWeight
+                } else {
+                    null
+                }
             )
             exerciseCategoryDao.update(updatedCategory)
         }
     }
 
-    fun updateWorkoutSet(workoutSet: WorkoutSet, newReps: String) {
+    fun updateWorkoutSet(workoutSet: WorkoutSet, newValue: String, newWeight: String?) {
         viewModelScope.launch {
-            val reps = newReps.toIntOrNull() ?: workoutSet.repsCompleted
-            workoutSetDao.update(workoutSet.copy(repsCompleted = reps))
+            val value = newValue.toIntOrNull() ?: workoutSet.valueCompleted
+            val weight = if (category.value?.activityType == ActivityType.WEIGHTED) {
+                newWeight?.toFloatOrNull() ?: workoutSet.weightUsed
+            } else {
+                null
+            }
+
+            workoutSetDao.update(
+                workoutSet.copy(
+                    valueCompleted = value,
+                    weightUsed = weight
+                )
+            )
         }
     }
 
-    fun deleteWorkoutSet(workoutSet: WorkoutSet) { // Hinzugefügt
+    fun deleteWorkoutSet(workoutSet: WorkoutSet) {
         viewModelScope.launch {
             workoutSetDao.delete(workoutSet)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class) // ExperimentalFoundationApi für detectTapGestures hinzufügen
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
     categoryId: Int,
@@ -122,33 +139,33 @@ fun DetailScreen(
     var showEditSetDialog by remember { mutableStateOf<WorkoutSet?>(null) }
     var showDeleteConfirmationDialog by remember { mutableStateOf<WorkoutSet?>(null) }
 
-    // ClipboardManager und Context holen
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val categoryValue = category
 
-    if (showEditCategoryDialog && category != null) {
+    if (showEditCategoryDialog && categoryValue != null) {
         EditActivityDialog(
-            category = category!!,
+            category = categoryValue,
             onDismiss = { showEditCategoryDialog = false },
-            onConfirm = { name, goal, reps ->
-                viewModel.updateCategory(name, goal, reps)
+            onConfirm = { name, dailyTarget, valuePerSet, weight ->
+                viewModel.updateCategory(name, dailyTarget, valuePerSet, weight)
                 showEditCategoryDialog = false
             }
         )
     }
 
-    if (showEditSetDialog != null) {
+    if (showEditSetDialog != null && categoryValue != null) { // Stelle sicher, dass Kategorie nicht null ist
         EditSetDialog(
             workoutSet = showEditSetDialog!!,
+            categoryType = categoryValue.activityType, // Typ übergeben
             onDismiss = { showEditSetDialog = null },
-            onConfirm = { reps ->
-                viewModel.updateWorkoutSet(showEditSetDialog!!, reps)
+            onConfirm = { newValue, newWeight -> // Parameter angepasst
+                viewModel.updateWorkoutSet(showEditSetDialog!!, newValue, newWeight) // Aufruf angepasst
                 showEditSetDialog = null
             }
         )
     }
 
-    // Bestätigungsdialog für Löschen hinzufügen
     if (showDeleteConfirmationDialog != null) {
         DeleteConfirmationDialog(
             workoutSet = showDeleteConfirmationDialog!!,
@@ -171,85 +188,89 @@ fun DetailScreen(
                 }
             )
         }
-    ) { paddingValues ->
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(it)
         ) {
-            if (category == null) {
-                // Ladeanzeige zentrieren (optional)
+            if (categoryValue == null) { // categoryValue hier verwenden
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             } else {
-                // --- Header in einer Card ---
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        // Ersetze .clickable durch .pointerInput mit detectTapGestures
                         .pointerInput(Unit) {
                             detectTapGestures(
-                                onTap = { showEditCategoryDialog = true }, // Bisherige Klick-Aktion
-                                onLongPress = { // Aktion für langes Drücken
-                                    val nfcUri = "repcount://addset?id=${category!!.id}"
+                                onTap = { showEditCategoryDialog = true },
+                                onLongPress = {
+                                    val nfcUri = "repcount://addset?id=${categoryValue.id}"
                                     clipboardManager.setText(AnnotatedString(nfcUri))
-                                    // Zeige eine Bestätigung
-                                    Toast
-                                        .makeText(
-                                            context,
-                                            "NFC Adresse kopiert:\n$nfcUri",
-                                            Toast.LENGTH_SHORT
-                                        )
-                                        .show()
+                                    Toast.makeText(
+                                        context,
+                                        "NFC Adresse kopiert:\n$nfcUri",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             )
                         },
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(16.dp) // Innenabstand der Karte
-                    ) {
+                    Column( modifier = Modifier.padding(16.dp)) {
                         Text(
-                            category!!.name,
-                            style = MaterialTheme.typography.headlineMedium, // Etwas kleiner als Large
+                            categoryValue.name, // categoryValue verwenden
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(12.dp)) // Mehr Abstand
+                        Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceAround // Verteilt die Ziele
+                            horizontalArrangement = Arrangement.SpaceAround
                         ) {
+                            val targetSuffix = when (categoryValue.activityType) {
+                                ActivityType.TIME -> " Sek." else -> " Wdh."
+                            }
+                            val setSuffix = when (categoryValue.activityType) {
+                                 ActivityType.TIME -> " Sek./Satz" else -> " Wdh./Satz"
+                            }
+
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Tagesziel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${category!!.dailyGoal}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("${categoryValue.dailyTargetValue}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Wdh. / Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${category!!.repsPerSet}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                 Text("Pro Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                 Text("${categoryValue.targetValuePerSet}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            if(categoryValue.activityType == ActivityType.WEIGHTED && categoryValue.targetWeight != null) {
+                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                     Text("Zielgewicht", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                     Text("${categoryValue.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp)) // Abstand zwischen Header und Liste
+                Spacer(Modifier.height(16.dp))
 
-                // --- Liste der Sätze ---
                 Text(
                     "Protokollierte Sätze",
-                    style = MaterialTheme.typography.titleMedium, // Passende Überschrift
-                    modifier = Modifier.padding(horizontal = 16.dp) // Padding für die Überschrift
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(8.dp))
 
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp) // Padding für die Liste
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    items(sets, key = { it.id }) { workoutSet -> // key hinzufügen für bessere Performance
+                    items(sets, key = { it.id }) { workoutSet ->
                         WorkoutSetItem(
                             workoutSet = workoutSet,
+                            categoryType = categoryValue.activityType,
                             onClick = { showEditSetDialog = workoutSet },
                             onLongClick = { showDeleteConfirmationDialog = workoutSet }
                         )
@@ -270,11 +291,11 @@ fun DeleteConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Satz löschen?") },
-        text = { Text("Möchtest du den Satz vom ${dateFormat.format(workoutSet.timestamp)} mit ${workoutSet.repsCompleted} Wiederholungen wirklich löschen?") },
+        text = { Text("Möchtest du den Satz vom ${dateFormat.format(workoutSet.timestamp)} mit ${workoutSet.valueCompleted} Wiederholungen wirklich löschen?") },
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) // Rote Farbe für Löschen
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
                 Text("Löschen")
             }
@@ -292,47 +313,63 @@ fun DeleteConfirmationDialog(
 @Composable
 fun WorkoutSetItem(
     workoutSet: WorkoutSet,
+    categoryType: ActivityType, // Typ hinzugefügt
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+    val valueSuffix = when (categoryType) {
+        ActivityType.TIME -> " Sek."
+        else -> " Wdh."
+    }
 
     Card(
-        modifier = Modifier
+       modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp) // Etwas mehr vertikaler Abstand
+            .padding(vertical = 5.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClick() },
                     onLongPress = { onLongClick() }
                 )
             },
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp) // Sehr leichter Schatten
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp), // Innenabstand angepasst
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column { // Zeit und Datum untereinander (optional)
+            Column {
                 Text(
-                    dateFormat.format(workoutSet.timestamp).split(" ")[0], // Nur Datum
+                    dateFormat.format(workoutSet.timestamp).split(" ")[0],
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    dateFormat.format(workoutSet.timestamp).split(" ")[1], // Nur Uhrzeit
+                    dateFormat.format(workoutSet.timestamp).split(" ")[1],
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                "${workoutSet.repsCompleted} Wdh.",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold // Beibehalten
-            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) { // Row für Wert und Gewicht
+                 Text(
+                    "${workoutSet.valueCompleted}${valueSuffix.trim()}", // Angepasst
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                if (categoryType == ActivityType.WEIGHTED && workoutSet.weightUsed != null) {
+                    Text(
+                        " @ ${workoutSet.weightUsed} kg", // Gewicht hinzugefügt
+                        style = MaterialTheme.typography.bodyMedium, // Etwas kleiner
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
         }
     }
 }

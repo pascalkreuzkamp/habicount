@@ -1,7 +1,5 @@
 package com.example.repcount
 
-import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.nfc.NdefMessage
@@ -17,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.lifecycleScope
+import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.WorkoutSet
@@ -29,7 +28,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.text.Charsets
 
- @AndroidEntryPoint
+@AndroidEntryPoint
 class NfcDispatcherActivity : ComponentActivity() {
 
     @Inject
@@ -40,10 +39,12 @@ class NfcDispatcherActivity : ComponentActivity() {
 
     private val NOTIFICATION_ID = 1
 
+    companion object {
+        const val EXTRA_START_TIMER_CATEGORY_ID = "com.example.repcount.START_TIMER_CATEGORY_ID"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Starte die Verarbeitung im Hintergrund und beende die Activity sofort
         lifecycleScope.launch(Dispatchers.IO) {
             handleIntent(intent)
         }
@@ -56,28 +57,56 @@ class NfcDispatcherActivity : ComponentActivity() {
         }
 
         Log.d("NfcDispatcherActivity", "NDEF Tag entdeckt!")
-        val categoryId = extractCategoryIdFromIntent(intent)
+        val (action, categoryId) = extractActionAndIdFromIntent(intent)
 
-        if (categoryId != null) {
-            Log.d("NfcDispatcherActivity", "Gefundene Category ID: $categoryId")
+        if (action != null && categoryId != null) {
+            Log.d("NfcDispatcherActivity", "Aktion: $action, Gefundene Category ID: $categoryId")
             val category = exerciseCategoryDao.getCategoryById(categoryId).firstOrNull()
 
             if (category != null) {
-                Log.d("NfcDispatcherActivity", "Kategorie gefunden: ${category.name}")
-                val newSet = WorkoutSet(
-                    categoryId = category.id,
-                    repsCompleted = category.repsPerSet,
-                    timestamp = System.currentTimeMillis()
-                )
-                workoutSetDao.insert(newSet)
-                Log.d("NfcDispatcherActivity", "WorkoutSet eingefügt.")
-
-                withContext(Dispatchers.Main) {
-                    vibrate(this@NfcDispatcherActivity)
-                    showNotification(this@NfcDispatcherActivity, category)
+                when (action) {
+                    "addset" -> { 
+                        Log.d("NfcDispatcherActivity", "Aktion 'addset' für Kategorie: ${category.name}")
+                        val newSet = WorkoutSet(
+                            categoryId = category.id,
+                            valueCompleted = category.targetValuePerSet,
+                            weightUsed = if (category.activityType == ActivityType.WEIGHTED) category.targetWeight else null,
+                            timestamp = System.currentTimeMillis()
+                        )
+                        workoutSetDao.insert(newSet)
+                        Log.d("NfcDispatcherActivity", "WorkoutSet eingefügt.")
+                        withContext(Dispatchers.Main) {
+                            vibrate(this@NfcDispatcherActivity)
+                            showNotification(this@NfcDispatcherActivity, category, newSet)
+                        }
+                    }
+                    "starttimer" -> { 
+                        Log.d("NfcDispatcherActivity", "Aktion 'starttimer' für Kategorie: ${category.name}")
+                        if (category.activityType == ActivityType.TIME) {
+                            val mainActivityIntent = Intent(this@NfcDispatcherActivity, MainActivity::class.java).apply {
+                                this.action = Intent.ACTION_VIEW
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra(EXTRA_START_TIMER_CATEGORY_ID, categoryId)
+                            }
+                            startActivity(mainActivityIntent)
+                            Log.d("NfcDispatcherActivity", "MainActivity gestartet mit Timer-Anforderung für ID $categoryId")
+                            
+                        } else {
+                            Log.w("NfcDispatcherActivity", "Kategorie ${category.name} (ID $categoryId) ist keine Zeit-Aktivität.")
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(this@NfcDispatcherActivity, "Kann Timer nur für Zeit-Aktivitäten starten.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                    else -> {
+                         Log.w("NfcDispatcherActivity", "Unbekannte Aktion '$action' im Tag gefunden.")
+                         withContext(Dispatchers.Main) {
+                            Toast.makeText(this@NfcDispatcherActivity, "Unbekannte NFC Aktion", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
             } else {
-                Log.w("NfcDispatcherActivity", "Keine Kategorie mit ID $categoryId gefunden.")
+                 Log.w("NfcDispatcherActivity", "Keine Kategorie mit ID $categoryId gefunden.")
                 withContext(Dispatchers.Main) {
                     Toast.makeText(this@NfcDispatcherActivity, "Aktivität nicht gefunden (ID: $categoryId)", Toast.LENGTH_LONG).show()
                 }
@@ -90,10 +119,7 @@ class NfcDispatcherActivity : ComponentActivity() {
         }
     }
 
-
-    // Die folgenden Funktionen sind identisch zum NfcReceiver, kopiere sie hierher
-
-    private fun extractCategoryIdFromIntent(intent: Intent): Int? {
+    private fun extractActionAndIdFromIntent(intent: Intent): Pair<String?, Int?> {
         val rawMessages: Array<android.os.Parcelable>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, android.os.Parcelable::class.java)
         } else {
@@ -101,7 +127,7 @@ class NfcDispatcherActivity : ComponentActivity() {
             intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
         }
 
-        if (rawMessages != null) {
+         if (rawMessages != null) {
             for (message in rawMessages) {
                 if (message is NdefMessage) {
                     for (record in message.records) {
@@ -114,9 +140,11 @@ class NfcDispatcherActivity : ComponentActivity() {
                                 val text = String(payloadBytes, textStartIndex, payloadBytes.size - textStartIndex, textEncoding)
                                 Log.d("NfcDispatcherActivity", "Gelesener Text vom Tag: $text")
                                 val uri = Uri.parse(text)
-                                if ("repcount".equals(uri.scheme, ignoreCase = true) && "addset".equals(uri.host, ignoreCase = true)) {
+                                if ("repcount".equals(uri.scheme, ignoreCase = true) &&
+                                    ("addset".equals(uri.host, ignoreCase = true) || "starttimer".equals(uri.host, ignoreCase = true))) { 
                                     val idStr = uri.getQueryParameter("id")
-                                    return idStr?.toIntOrNull()
+                                    val action = uri.host
+                                    return Pair(action?.lowercase(), idStr?.toIntOrNull())
                                 }
                             }
                         } catch (e: Exception) {
@@ -126,19 +154,18 @@ class NfcDispatcherActivity : ComponentActivity() {
                 }
             }
         }
-        return null
+        return Pair(null, null)
     }
 
-    private fun vibrate(context: Context) {
-        val duration = 100L
+    private fun vibrate(context: android.content.Context) {
+        val duration = 200L
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            val vibrator = vibratorManager.defaultVibrator
-            vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+            val vibratorManager = context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager?
+            vibratorManager?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
         } else {
             @Suppress("DEPRECATION")
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            if (vibrator.hasVibrator()) {
+            val vibrator = context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as Vibrator?
+            if (vibrator?.hasVibrator() == true) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
@@ -149,17 +176,23 @@ class NfcDispatcherActivity : ComponentActivity() {
         }
     }
 
-    private fun showNotification(context: Context, category: ExerciseCategory) {
+    private fun showNotification(context: android.content.Context, category: ExerciseCategory, addedSet: WorkoutSet) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (NotificationManagerCompat.from(context).areNotificationsEnabled().not()) {
                 Log.w("NfcDispatcherActivity", "Notifications sind deaktiviert.")
             }
         }
 
+        val contentText = when (category.activityType) {
+            ActivityType.TIME -> "${addedSet.valueCompleted} Sek. zu '${category.name}' hinzugefügt."
+            ActivityType.WEIGHTED -> "${addedSet.valueCompleted} Wdh. @ ${addedSet.weightUsed ?: "-"} kg zu '${category.name}' hinzugefügt."
+            ActivityType.REPETITION -> "${addedSet.valueCompleted} Wdh. zu '${category.name}' hinzugefügt."
+        }
+
         val builder = NotificationCompat.Builder(context, RepCountApplication.NFC_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Satz hinzugefügt")
-            .setContentText("${category.repsPerSet} Wdh. zu '${category.name}' hinzugefügt.")
+            .setContentText(contentText)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
 

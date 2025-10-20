@@ -4,5 +4,6 @@ import com.example.repcount.data.ExerciseCategory
 
 data class DashboardItem(
     val category: ExerciseCategory,
-    val repsToday: Int
+    val valueToday: Int, // Umbenannt von repsToday
+    val weightToday: Float? = null // Hinzugefügt für gewichtete Übungen (optional)
 )
