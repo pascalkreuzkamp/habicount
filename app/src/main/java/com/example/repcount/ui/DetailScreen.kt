@@ -1,7 +1,7 @@
 package com.example.repcount.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,8 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -106,7 +108,7 @@ class DetailViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class) // ExperimentalFoundationApi für detectTapGestures hinzufügen
 @Composable
 fun DetailScreen(
     categoryId: Int,
@@ -118,7 +120,11 @@ fun DetailScreen(
 
     var showEditCategoryDialog by remember { mutableStateOf(false) }
     var showEditSetDialog by remember { mutableStateOf<WorkoutSet?>(null) }
-    var showDeleteConfirmationDialog by remember { mutableStateOf<WorkoutSet?>(null) } // Hinzugefügt
+    var showDeleteConfirmationDialog by remember { mutableStateOf<WorkoutSet?>(null) }
+
+    // ClipboardManager und Context holen
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
 
     if (showEditCategoryDialog && category != null) {
         EditActivityDialog(
@@ -165,12 +171,11 @@ fun DetailScreen(
                 }
             )
         }
-    ) { paddingValues -> // Umbenannt von padding zu paddingValues für Klarheit
+    ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues) // paddingValues von Scaffold verwenden
-            // Entferne das zusätzliche .padding(16.dp) hier
+                .padding(paddingValues)
         ) {
             if (category == null) {
                 // Ladeanzeige zentrieren (optional)
@@ -182,9 +187,26 @@ fun DetailScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp) // Außenabstand der Karte
-                        .clickable { showEditCategoryDialog = true },
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp) // Leichter Schatten
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        // Ersetze .clickable durch .pointerInput mit detectTapGestures
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { showEditCategoryDialog = true }, // Bisherige Klick-Aktion
+                                onLongPress = { // Aktion für langes Drücken
+                                    val nfcUri = "repcount://addset?id=${category!!.id}"
+                                    clipboardManager.setText(AnnotatedString(nfcUri))
+                                    // Zeige eine Bestätigung
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            "NFC Adresse kopiert:\n$nfcUri",
+                                            Toast.LENGTH_SHORT
+                                        )
+                                        .show()
+                                }
+                            )
+                        },
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Column(
                         modifier = Modifier
