@@ -10,10 +10,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.repcount.ui.DashboardViewModel
 
- @OptIn(ExperimentalMaterial3Api::class)
- @Composable
-fun AppNavigation() {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppNavigation(dashboardViewModel: DashboardViewModel) {
     val navController = rememberNavController()
     Scaffold(
         bottomBar = { BottomNavBar(navController = navController) }
@@ -24,10 +25,13 @@ fun AppNavigation() {
             modifier = Modifier.padding(padding)
         ) {
             composable("dashboard") {
-                DashboardScreen(navController = navController)
+                DashboardScreen(
+                    viewModel = dashboardViewModel,
+                    navController = navController
+                )
             }
             composable("statistics") {
-                StatisticsScreen(navController = navController) // navController übergeben
+                StatisticsScreen(navController = navController)
             }
             composable(
                 route = "detail/{categoryId}",
@@ -38,12 +42,10 @@ fun AppNavigation() {
                     navController = navController
                 )
             }
-            // Neue Route für Aktivitäts-Statistiken
             composable(
                 route = "activity_stats/{categoryId}",
                 arguments = listOf(navArgument("categoryId") { type = NavType.IntType })
             ) { backStackEntry ->
-                // Platzhalter - Erstellen wir im nächsten Paket
                  ActivityStatsScreen(
                      categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
                      navController = navController

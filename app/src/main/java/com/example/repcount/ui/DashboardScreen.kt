@@ -15,14 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,88 +35,146 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
+
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(
-    viewModel: DashboardViewModel = hiltViewModel(),
+    viewModel: DashboardViewModel,
     navController: NavController
 ) {
     val dashboardItems by viewModel.dashboardItems.collectAsState()
+    val currentDate by viewModel.currentDate.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
-
     val timerState by viewModel.timerState.collectAsState()
     val countdownRemaining by viewModel.countdownRemainingSeconds.collectAsState()
     val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
     val timerTarget by viewModel.timerTargetSeconds.collectAsState()
 
-    if (showAddDialog) {
-        AddActivityDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, type, dailyTarget, valuePerSet, weight ->
-                viewModel.addActivity(name, type, dailyTarget, valuePerSet, weight)
-                showAddDialog = false
-            }
-        )
+    val pageCount = Int.MAX_VALUE
+    val initialPage = pageCount / 2
+    val pagerState = rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { pageCount }
+    )
+
+    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            val date = LocalDate.now().plusDays((page - initialPage).toLong())
+            viewModel.setCurrentDate(date)
+        }
     }
 
-    if (showDeleteActivityDialog != null) {
-        DeleteActivityConfirmationDialog(
-            category = showDeleteActivityDialog!!,
-            onDismiss = { showDeleteActivityDialog = null },
-            onConfirm = {
-                viewModel.deleteActivity(showDeleteActivityDialog!!)
-                showDeleteActivityDialog = null
-            }
-        )
+    LaunchedEffect(currentDate) {
+        val targetPage = initialPage + ChronoUnit.DAYS.between(LocalDate.now(), currentDate).toInt()
+        if (targetPage != pagerState.currentPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text("Dashboard") },
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { viewModel.navigateToPreviousDay() }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Vorheriger Tag")
+                        }
+                    },
                     actions = {
-                        IconButton(onClick = { showAddDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Activity")
+                        IconButton(onClick = { viewModel.navigateToNextDay() }) {
+                            Icon(Icons.Default.ArrowForward, contentDescription = "Nächster Tag")
                         }
                     }
                 )
-            }
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Activity")
+                }
+            },
+            floatingActionButtonPosition = FabPosition.End
         ) { padding ->
-            LazyColumn(modifier = Modifier.padding(padding)) {
-                items(dashboardItems, key = { it.category.id }) { item ->
-                    DashboardItemView(
-                        item = item,
-                        onAddSet = viewModel::addWorkoutSet,
-                        onStartTimeSet = { dashboardItem -> viewModel.startTimerFlow(dashboardItem.category) },
-                        onClickItem = { navController.navigate("detail/${item.category.id}") },
-                        onLongClick = { dashboardItem -> showDeleteActivityDialog = dashboardItem.category }
-                    )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.padding(padding)
+            ) { page ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(dashboardItems, key = { it.category.id }) { item ->
+                        DashboardItemView(
+                            item = item,
+                            onAddSet = viewModel::addWorkoutSet,
+                            onStartTimeSet = { dashboardItem -> viewModel.startTimerFlow(dashboardItem.category) },
+                            onClickItem = {
+                                navController.navigate("detail/${item.category.id}")
+                            },
+                            onLongClick = { dashboardItem -> showDeleteActivityDialog = dashboardItem.category }
+                        )
+                    }
+                    item { Spacer(modifier = Modifier.height(80.dp)) }
                 }
             }
+        }
+
+        if (showAddDialog) {
+            AddActivityDialog(
+                onDismiss = { showAddDialog = false },
+                onConfirm = { name, type, dailyTarget, valuePerSet, weight ->
+                    viewModel.addActivity(name, type, dailyTarget, valuePerSet, weight)
+                    showAddDialog = false
+                }
+            )
+        }
+
+        if (showDeleteActivityDialog != null) {
+            DeleteActivityConfirmationDialog(
+                category = showDeleteActivityDialog!!,
+                onDismiss = { showDeleteActivityDialog = null },
+                onConfirm = {
+                    viewModel.deleteActivity(showDeleteActivityDialog!!)
+                    showDeleteActivityDialog = null
+                }
+            )
         }
 
         TimerOverlay(
@@ -279,6 +342,13 @@ fun DashboardItemView(
          else -> " Wdh./Satz"
     }
 
+    val goalReached = item.valueToday >= category.dailyTargetValue && category.dailyTargetValue > 0
+    val indicatorColor = if (goalReached) {
+        Color(0xFF4CAF50)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -310,14 +380,22 @@ fun DashboardItemView(
 
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                val progress = if (category.dailyTargetValue > 0) {
-                    item.valueToday.toFloat() / category.dailyTargetValue.toFloat()
-                } else 0f
+                    (item.valueToday.toFloat() / category.dailyTargetValue.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
 
                 CircularProgressIndicator(
-                    progress = progress.coerceIn(0f, 1f),
-                    modifier = Modifier.size(64.dp)
+                    progress = progress,
+                    modifier = Modifier.size(64.dp),
+                    color = indicatorColor,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 )
-                Text(text = "${item.valueToday}${valueSuffix.trim()}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = "${item.valueToday}${valueSuffix.trim()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (goalReached) indicatorColor else LocalContentColor.current
+                )
             }
 
             Column(

@@ -55,8 +55,8 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation("androidx.compose.foundation:foundation-android:1.9.3")
-    implementation("androidx.compose.foundation:foundation-layout-android:1.9.3")
+    implementation("androidx.compose.foundation:foundation:1.6.7")
+    implementation("androidx.compose.foundation:foundation-layout:1.6.7")
     implementation(libs.generativeai)
 
     // Hilt
@@ -88,3 +88,4 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+

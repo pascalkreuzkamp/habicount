@@ -72,7 +72,7 @@ fun TimerOverlay(
                         text = "Fertig!",
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Green // Grün für Fertig
+                         color = Color.White.copy(alpha = 0.8f)
                     )
                 }
                 else -> {} // IDLE wird oben behandelt

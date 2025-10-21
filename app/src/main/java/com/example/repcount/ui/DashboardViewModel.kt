@@ -5,7 +5,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log // Import hinzufügen
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.repcount.data.ActivityType
@@ -16,29 +16,30 @@ import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow // Sicherstellen, dass Flow importiert ist
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.firstOrNull // Import hinzufügen
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
-
 
 // Enum für den Timer-Status (bleibt gleich)
 enum class TimerState {
     IDLE, COUNTDOWN, RUNNING, FINISHED
 }
 
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val exerciseCategoryDao: ExerciseCategoryDao,
@@ -46,6 +47,10 @@ class DashboardViewModel @Inject constructor(
     private val dailyLogDao: DailyLogDao,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    // --- State für aktuelles Datum ---
+    private val _currentDate = MutableStateFlow(LocalDate.now())
+    val currentDate: StateFlow<LocalDate> = _currentDate.asStateFlow()
 
     // --- Timer States (bleiben gleich) ---
     private val _timerState = MutableStateFlow(TimerState.IDLE)
@@ -63,14 +68,19 @@ class DashboardViewModel @Inject constructor(
     private var timerJob: Job? = null
     private var currentTimerCategory: ExerciseCategory? = null
 
-    // --- Bestehende Logik ---
-    val dashboardItems: StateFlow<List<DashboardItem>> = exerciseCategoryDao.getAllCategories()
-        .flatMapLatest { categories ->
+    // --- Dashboard Items anpassen ---
+    val dashboardItems: StateFlow<List<DashboardItem>> = combine(
+        exerciseCategoryDao.getAllCategories(),
+        _currentDate
+    ) { categories, date -> Pair(categories, date) }
+        .flatMapLatest { (categories, date) ->
             if (categories.isEmpty()) {
                 MutableStateFlow(emptyList())
             } else {
                 val categoryProgressFlows: List<Flow<DashboardItem>> = categories.map { category ->
-                    val setsFlow: Flow<List<WorkoutSet>> = workoutSetDao.getSetsForDay(category.id, getStartOfDay(), getEndOfDay())
+                    val startOfDay = getStartOfDay(date)
+                    val endOfDay = getEndOfDay(date)
+                    val setsFlow: Flow<List<WorkoutSet>> = workoutSetDao.getSetsForDay(category.id, startOfDay, endOfDay)
 
                     setsFlow.map { sets ->
                         val valueToday = sets.sumOf { it.valueCompleted }
@@ -92,6 +102,21 @@ class DashboardViewModel @Inject constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // --- Navigationsfunktionen ---
+    fun navigateToPreviousDay() {
+        _currentDate.value = _currentDate.value.minusDays(1)
+    }
+
+    fun navigateToNextDay() {
+        _currentDate.value = _currentDate.value.plusDays(1)
+    }
+
+    fun setCurrentDate(date: LocalDate) {
+        if (date != _currentDate.value) {
+            _currentDate.value = date
+        }
+    }
+
     fun addWorkoutSet(item: DashboardItem) {
        addWorkoutSetInternal(item.category)
     }
@@ -108,16 +133,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-
-    // --- Timer-Funktionen ---
-
-    // Funktion zum Löschen einer Aktivität hinzugefügt
     fun deleteActivity(category: ExerciseCategory) {
         viewModelScope.launch {
             exerciseCategoryDao.delete(category)
         }
     }
-    fun startTimerFlow(category: ExerciseCategory) { // Parameter Typ ist korrekt: ExerciseCategory
+
+    fun startTimerFlow(category: ExerciseCategory) {
         if (_timerState.value != TimerState.IDLE || category.activityType != ActivityType.TIME || category.targetValuePerSet <= 0) {
             return
         }
@@ -153,7 +175,6 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-
     fun cancelTimer() {
        timerJob?.cancel()
         timerJob = null
@@ -183,7 +204,6 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    // NEUE Funktion zum Starten via NFC
     suspend fun startTimerFromNfc(categoryId: Int) {
         val category = exerciseCategoryDao.getCategoryById(categoryId).firstOrNull()
         if (category != null) {
@@ -193,7 +213,6 @@ class DashboardViewModel @Inject constructor(
             Log.w("DashboardViewModel", "Konnte Timer via NFC nicht starten, Kategorie ID $categoryId nicht gefunden.")
         }
     }
-
 
     fun addActivity(
         name: String,
@@ -221,21 +240,11 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    private fun getStartOfDay(): Long {
-       val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        return calendar.timeInMillis
+    private fun getStartOfDay(date: LocalDate): Long {
+        return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
-    private fun getEndOfDay(): Long {
-       val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 23)
-        calendar.set(Calendar.MINUTE, 59)
-        calendar.set(Calendar.SECOND, 59)
-        calendar.set(Calendar.MILLISECOND, 999)
-        return calendar.timeInMillis
+    private fun getEndOfDay(date: LocalDate): Long {
+        return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
     }
 }
