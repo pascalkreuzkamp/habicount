@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 // Enum für den Timer-Status (bleibt gleich)
@@ -74,10 +75,31 @@ class DashboardViewModel @Inject constructor(
         _currentDate
     ) { categories, date -> Pair(categories, date) }
         .flatMapLatest { (categories, date) ->
-            if (categories.isEmpty()) {
+            
+            // NEU: Filterlogik (Kriterium 4)
+            val filteredCategories = categories.filter { category ->
+                // Fall 1: Standard (täglich) oder Altdaten (wo Ankerdatum 0L ist)
+                if (category.repetitionRateInDays <= 1 || category.scheduleAnchorDate == 0L) {
+                    true
+                } else {
+                // Fall 2: Geplant
+                    val anchorDate = java.time.Instant.ofEpochMilli(category.scheduleAnchorDate)
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                    val currentDate = date // 'date' ist das _currentDate.value
+
+                    val daysDifference = ChronoUnit.DAYS.between(anchorDate, currentDate)
+
+                    // Sichtbarkeits-Bedingung
+                    daysDifference >= 0 && (daysDifference % category.repetitionRateInDays == 0L)
+                }
+            }
+            
+            // Verwende filteredCategories statt categories
+            if (filteredCategories.isEmpty()) { 
                 MutableStateFlow(emptyList())
             } else {
-                val categoryProgressFlows: List<Flow<DashboardItem>> = categories.map { category ->
+                val categoryProgressFlows: List<Flow<DashboardItem>> = filteredCategories.map { category ->
                     val startOfDay = getStartOfDay(date)
                     val endOfDay = getEndOfDay(date)
                     val setsFlow: Flow<List<WorkoutSet>> = workoutSetDao.getSetsForDay(category.id, startOfDay, endOfDay)
@@ -219,12 +241,15 @@ class DashboardViewModel @Inject constructor(
         type: ActivityType,
         dailyTarget: String,
         valuePerSet: String,
-        weight: String?
+        weight: String?,
+        repetitionRate: String // NEU
     ) {
        viewModelScope.launch {
             val target = dailyTarget.toIntOrNull() ?: 0
             val value = valuePerSet.toIntOrNull() ?: 0
             val weightFloat = if (type == ActivityType.WEIGHTED) weight?.toFloatOrNull() else null
+            val rate = repetitionRate.toIntOrNull() ?: 1 // NEU: Rate parsen (Fallback 1)
+            val anchorDate = getStartOfDay(LocalDate.now()) // NEU: Ankerdatum holen
 
             if (name.isNotBlank()) {
                 exerciseCategoryDao.insert(
@@ -233,7 +258,9 @@ class DashboardViewModel @Inject constructor(
                         activityType = type,
                         dailyTargetValue = target,
                         targetValuePerSet = value,
-                        targetWeight = weightFloat
+                        targetWeight = weightFloat,
+                        repetitionRateInDays = if (rate <= 0) 1 else rate, // NEU (Sicherstellen, dass Rate >= 1)
+                        scheduleAnchorDate = anchorDate // NEU
                     )
                 )
             }

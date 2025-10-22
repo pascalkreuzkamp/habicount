@@ -83,9 +83,18 @@ class DetailViewModel @Inject constructor(
         workoutSetDao.getSetsForCategory(categoryId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun updateCategory(name: String, dailyTarget: String, valuePerSet: String, weight: String?) {
+    fun updateCategory(
+        name: String, 
+        dailyTarget: String, 
+        valuePerSet: String, 
+        weight: String?, 
+        repetitionRate: String // NEU
+    ) {
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
+            
+            val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays // NEU
+            
             val updatedCategory = currentCategory.copy(
                 name = name,
                 dailyTargetValue = dailyTarget.toIntOrNull() ?: currentCategory.dailyTargetValue,
@@ -94,7 +103,8 @@ class DetailViewModel @Inject constructor(
                     weight?.toFloatOrNull() ?: currentCategory.targetWeight
                 } else {
                     null
-                }
+                },
+                repetitionRateInDays = if (rate <= 0) 1 else rate // NEU (Ankerdatum wird nicht geändert)
             )
             exerciseCategoryDao.update(updatedCategory)
         }
@@ -147,8 +157,8 @@ fun DetailScreen(
         EditActivityDialog(
             category = categoryValue,
             onDismiss = { showEditCategoryDialog = false },
-            onConfirm = { name, dailyTarget, valuePerSet, weight ->
-                viewModel.updateCategory(name, dailyTarget, valuePerSet, weight)
+            onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate -> // NEU
+                viewModel.updateCategory(name, dailyTarget, valuePerSet, weight, repetitionRate) // NEU
                 showEditCategoryDialog = false
             }
         )

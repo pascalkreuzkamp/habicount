@@ -10,7 +10,7 @@ import androidx.room.TypeConverters // Sicherstellen, dass der Import da ist
         WorkoutSet::class,
         DailyLog::class
     ],
-    version = 2, // Version erhöht
+    version = 3, // Version erhöht
     exportSchema = false // oder true und Schema exportieren
 )
 @TypeConverters(Converters::class) // Sicherstellen, dass der Konverter referenziert wird

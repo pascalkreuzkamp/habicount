@@ -159,8 +159,8 @@ fun DashboardScreen(
         if (showAddDialog) {
             AddActivityDialog(
                 onDismiss = { showAddDialog = false },
-                onConfirm = { name, type, dailyTarget, valuePerSet, weight ->
-                    viewModel.addActivity(name, type, dailyTarget, valuePerSet, weight)
+                onConfirm = { name, type, dailyTarget, valuePerSet, weight, repetitionRate ->
+                    viewModel.addActivity(name, type, dailyTarget, valuePerSet, weight, repetitionRate)
                     showAddDialog = false
                 }
             )
@@ -217,12 +217,13 @@ fun DeleteActivityConfirmationDialog(
 @Composable
 fun AddActivityDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, ActivityType, String, String, String?) -> Unit
+    onConfirm: (String, ActivityType, String, String, String?, String) -> Unit // NEU: String für repetitionRate
 ) {
     var name by remember { mutableStateOf("") }
     var dailyTarget by remember { mutableStateOf("") }
     var valuePerSet by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf<String?>(null) }
+    var repetitionRate by remember { mutableStateOf("1") } // NEU: State hinzufügen
     var selectedType by remember { mutableStateOf(ActivityType.REPETITION) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
     val activityTypes = ActivityType.values()
@@ -297,6 +298,17 @@ fun AddActivityDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+                
+                // NEU: Eingabefeld hinzufügen
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = repetitionRate,
+                    onValueChange = { repetitionRate = it },
+                    label = { Text("Wiederholen alle (Tage)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 if (selectedType == ActivityType.WEIGHTED) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
@@ -310,7 +322,16 @@ fun AddActivityDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, selectedType, dailyTarget, valuePerSet, weight) }) {
+            Button(onClick = { 
+                onConfirm(
+                    name, 
+                    selectedType, 
+                    dailyTarget, 
+                    valuePerSet, 
+                    weight, 
+                    repetitionRate // NEU: Parameter übergeben
+                ) 
+            }) {
                 Text("Hinzufügen")
             }
         },

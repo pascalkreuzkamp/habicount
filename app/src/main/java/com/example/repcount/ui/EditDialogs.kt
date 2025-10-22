@@ -28,12 +28,13 @@ import com.example.repcount.data.WorkoutSet
 fun EditActivityDialog(
     category: ExerciseCategory,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String?) -> Unit
+    onConfirm: (String, String, String, String?, String) -> Unit // NEU: String für repetitionRate
 ) {
     var name by remember { mutableStateOf(category.name) }
     var dailyTarget by remember { mutableStateOf(category.dailyTargetValue.toString()) }
     var valuePerSet by remember { mutableStateOf(category.targetValuePerSet.toString()) }
     var weight by remember { mutableStateOf(category.targetWeight?.toString() ?: "") }
+    var repetitionRate by remember { mutableStateOf(category.repetitionRateInDays.toString()) } // NEU: State
     val selectedType = category.activityType
 
     val dailyTargetLabel = when (selectedType) {
@@ -82,6 +83,17 @@ fun EditActivityDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+                
+                // NEU: Eingabefeld hinzufügen
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = repetitionRate,
+                    onValueChange = { repetitionRate = it },
+                    label = { Text("Wiederholen alle (Tage)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 if (selectedType == ActivityType.WEIGHTED) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
@@ -95,7 +107,15 @@ fun EditActivityDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, dailyTarget, valuePerSet, if (selectedType == ActivityType.WEIGHTED) weight else null) }) {
+            Button(onClick = { 
+                onConfirm(
+                    name, 
+                    dailyTarget, 
+                    valuePerSet, 
+                    if (selectedType == ActivityType.WEIGHTED) weight else null,
+                    repetitionRate // NEU: Parameter übergeben
+                ) 
+            }) {
                 Text("Speichern")
             }
         },
