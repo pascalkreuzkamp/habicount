@@ -7,6 +7,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.repcount.data.AppDatabase
 import com.example.repcount.data.DailyLogDao
 import com.example.repcount.data.ExerciseCategoryDao
+import com.example.repcount.data.GeneralActivityLogDao
+import com.example.repcount.data.GeneralActivityTypeDao
 import com.example.repcount.data.WorkoutSetDao
 import dagger.Module
 import dagger.Provides
@@ -58,5 +60,17 @@ object AppModule {
     @Provides
     fun provideDailyLogDao(database: AppDatabase): DailyLogDao {
         return database.dailyLogDao()
+    }
+
+    // NEU: Provider für GeneralActivityTypeDao
+    @Provides
+    fun provideGeneralActivityTypeDao(database: AppDatabase): GeneralActivityTypeDao {
+        return database.generalActivityTypeDao()
+    }
+
+    // NEU: Provider für GeneralActivityLogDao
+    @Provides
+    fun provideGeneralActivityLogDao(database: AppDatabase): GeneralActivityLogDao {
+        return database.generalActivityLogDao()
     }
 }

@@ -8,14 +8,18 @@ import androidx.room.TypeConverters // Sicherstellen, dass der Import da ist
     entities = [
         ExerciseCategory::class,
         WorkoutSet::class,
-        DailyLog::class
+        DailyLog::class,
+        GeneralActivityType::class, // NEU
+        GeneralActivityLog::class   // NEU
     ],
-    version = 4, // Version erhöht (war 3)
-    exportSchema = false // oder true und Schema exportieren
+    version = 5, // Version erhöht (war 4)
+    exportSchema = false
 )
-@TypeConverters(Converters::class) // Sicherstellen, dass der Konverter referenziert wird
+ @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseCategoryDao(): ExerciseCategoryDao
     abstract fun workoutSetDao(): WorkoutSetDao
     abstract fun dailyLogDao(): DailyLogDao
+    abstract fun generalActivityTypeDao(): GeneralActivityTypeDao // NEU
+    abstract fun generalActivityLogDao(): GeneralActivityLogDao   // NEU
 }

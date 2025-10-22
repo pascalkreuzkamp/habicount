@@ -14,6 +14,10 @@ import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
+import com.example.repcount.data.GeneralActivityLog
+import com.example.repcount.data.GeneralActivityLogDao
+import com.example.repcount.data.GeneralActivityType
+import com.example.repcount.data.GeneralActivityTypeDao
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +50,8 @@ class DashboardViewModel @Inject constructor(
     private val exerciseCategoryDao: ExerciseCategoryDao,
     private val workoutSetDao: WorkoutSetDao,
     private val dailyLogDao: DailyLogDao,
+    private val generalActivityTypeDao: GeneralActivityTypeDao, // NEU
+    private val generalActivityLogDao: GeneralActivityLogDao,   // NEU
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -68,6 +74,18 @@ class DashboardViewModel @Inject constructor(
 
     private var timerJob: Job? = null
     private var currentTimerCategory: ExerciseCategory? = null
+
+    // --- General Activity States ---
+    val generalActivityTypes: StateFlow<List<GeneralActivityType>> =
+        generalActivityTypeDao.getAllTypes()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class) // Sicherstellen, dass die Annotation da ist
+    val toggledGeneralActivities: StateFlow<Set<Int>> = _currentDate.flatMapLatest { date ->
+        val startOfDay = getStartOfDay(date)
+        generalActivityLogDao.getLogsForDay(startOfDay)
+            .map { logs -> logs.map { it.activityTypeId }.toSet() } // Wandelt die Log-Liste in ein Set von IDs um
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet()) // Default ist ein leeres Set
 
     // --- Dashboard Items anpassen ---
     val dashboardItems: StateFlow<List<DashboardItem>> = combine(
@@ -173,6 +191,26 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    fun onGeneralActivityToggled(activityTypeId: Int, isNowToggled: Boolean) {
+        viewModelScope.launch {
+            val startOfDay = getStartOfDay(_currentDate.value) // Verwende das aktuell im ViewModel gesetzte Datum
+            if (isNowToggled) {
+                // Füge hinzu (ignoriert Fehler, falls schon vorhanden dank UNIQUE Index)
+                try {
+                     generalActivityLogDao.insert(
+                         GeneralActivityLog(activityTypeId = activityTypeId, date = startOfDay)
+                     )
+                } catch (e: Exception) {
+                    // Ignoriere Insert-Konflikte, falls der Eintrag schon existiert
+                    Log.w("DashboardViewModel", "Insert conflict for GeneralActivityLog likely, ignoring: ${e.message}")
+                }
+            } else {
+                // Entferne
+                generalActivityLogDao.deleteLog(typeId = activityTypeId, date = startOfDay)
+            }
+        }
+    }
+
     // Umbenannt von deleteActivity und Parameter hinzugefügt
     fun deactivateActivityFromDate(category: ExerciseCategory, deactivationStartDate: LocalDate) {
         viewModelScope.launch {
@@ -185,6 +223,21 @@ class DashboardViewModel @Inject constructor(
                     category.copy(deactivationDate = deactivationTimestamp)
                 )
             }
+        }
+    }
+
+    fun addGeneralActivity(name: String) {
+        if (name.isNotBlank()) {
+            viewModelScope.launch {
+                generalActivityTypeDao.insert(GeneralActivityType(name = name))
+            }
+        }
+    }
+
+    fun deleteGeneralActivity(activityType: GeneralActivityType) {
+        viewModelScope.launch {
+            generalActivityTypeDao.delete(activityType)
+            // Zugehörige Logs werden durch CASCADE automatisch gelöscht
         }
     }
 

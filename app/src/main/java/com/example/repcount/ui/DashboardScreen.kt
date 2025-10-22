@@ -63,10 +63,21 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi // Für FlowRow
+import androidx.compose.foundation.layout.FlowRow               // Für FlowRow
+import androidx.compose.material3.FilterChip                   // Für Chips
+// ChipColors and ChipDefaults are unused, commented out
+// import androidx.compose.material3.ChipColors                    // Optional für Styling
+// import androidx.compose.material3.ChipDefaults                  // Optional für Styling
+// rememberCoroutineScope is unused, commented out
+// import androidx.compose.runtime.rememberCoroutineScope           // Für Dialoge
+import com.example.repcount.data.GeneralActivityType           // Für Datenmodell
+// Delete Icon is unused, commented out
+// import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) // Added ExperimentalLayoutApi
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
@@ -75,7 +86,14 @@ fun DashboardScreen(
     val dashboardItems by viewModel.dashboardItems.collectAsState()
     val currentDate by viewModel.currentDate.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-    var showDeactivateActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
+    var showDeactivateActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) } // Für ExerciseCategory
+
+    // NEU: States für General Activities
+    val generalTypes by viewModel.generalActivityTypes.collectAsState()
+    val toggledTypes by viewModel.toggledGeneralActivities.collectAsState()
+    var showAddGeneralActivityDialog by remember { mutableStateOf(false) }
+    var showDeleteGeneralActivityDialog by remember { mutableStateOf<GeneralActivityType?>(null) }
+
     val timerState by viewModel.timerState.collectAsState()
     val countdownRemaining by viewModel.countdownRemainingSeconds.collectAsState()
     val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
@@ -137,9 +155,49 @@ fun DashboardScreen(
                 state = pagerState,
                 modifier = Modifier.padding(padding)
             ) { page ->
+                // Hole das Datum für die *aktuelle* Seite im Pager
+                val pageDate = LocalDate.now().plusDays((page - initialPage).toLong()) // This seems unused now
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize()
                 ) {
+
+                    // NEU: Bereich für allgemeine Aktivitäten
+                    item {
+                        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) { // Padding angepasst
+                            FlowRow( // ExperimentalLayoutApi benötigt
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), // Abstand zwischen Chips
+                            ) {
+                                generalTypes.forEach { activity ->
+                                    val isSelected = toggledTypes.contains(activity.id)
+                                    FilterChip( // Oder InputChip, je nach gewünschtem Stil
+                                        selected = isSelected,
+                                        onClick = { viewModel.onGeneralActivityToggled(activity.id, !isSelected) },
+                                        label = { Text(activity.name) },
+                                        modifier = Modifier
+                                            .padding(bottom = 8.dp) // Abstand nach unten für nächste Reihe
+                                            .pointerInput(Unit) { // Langdruck zum Löschen
+                                                detectTapGestures(onLongPress = {
+                                                    showDeleteGeneralActivityDialog = activity
+                                                })
+                                            }
+                                    )
+                                }
+                                // "Hinzufügen"-Button
+                                IconButton(
+                                    onClick = { showAddGeneralActivityDialog = true },
+                                    modifier = Modifier.padding(bottom = 8.dp) // Vertikal ausrichten
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Neue allgemeine Aktivität hinzufügen"
+                                    )
+                                }
+                            }
+                        }
+                    } // Ende item für General Activities
+
                     items(dashboardItems, key = { it.category.id }) { item ->
                         DashboardItemView(
                             item = item,
@@ -155,10 +213,17 @@ fun DashboardScreen(
                             }
                         )
                     }
+                    // Removed the first Spacer here as it seemed redundant before the next item
+
+
+
+                    // Spacer am Ende für FAB Platz
                     item { Spacer(modifier = Modifier.height(80.dp)) }
-                }
-            }
-        }
+                } // End LazyColumn
+            } // End HorizontalPager
+        } // End Scaffold Content Padding
+
+        // --- Dialogs outside Scaffold content but inside Box ---
 
         if (showAddDialog) {
             AddActivityDialog(
@@ -182,6 +247,29 @@ fun DashboardScreen(
             )
         }
 
+        // NEU: Dialog zum Hinzufügen aufrufen
+        if (showAddGeneralActivityDialog) {
+            AddGeneralActivityDialog(
+                onDismiss = { showAddGeneralActivityDialog = false },
+                onConfirm = { name ->
+                    viewModel.addGeneralActivity(name)
+                    showAddGeneralActivityDialog = false // Schließe nach Bestätigung
+                }
+            )
+        }
+
+        // NEU: Dialog zum Löschen aufrufen
+        if (showDeleteGeneralActivityDialog != null) {
+            DeleteGeneralActivityDialog(
+                activityType = showDeleteGeneralActivityDialog!!,
+                onDismiss = { showDeleteGeneralActivityDialog = null },
+                onConfirm = {
+                    viewModel.deleteGeneralActivity(showDeleteGeneralActivityDialog!!)
+                    showDeleteGeneralActivityDialog = null // Schließe nach Bestätigung
+                }
+            )
+        }
+
         TimerOverlay(
             timerState = timerState,
             countdownRemainingSeconds = countdownRemaining,
@@ -189,7 +277,7 @@ fun DashboardScreen(
             timerTargetSeconds = timerTarget,
             onCancel = viewModel::cancelTimer
         )
-    }
+    } // End Box
 }
 
 @Composable
@@ -222,6 +310,69 @@ fun DeactivateActivityConfirmationDialog( // Umbenannt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun AddGeneralActivityDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Neue allgemeine Aktivität") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Name (z.B. Bouldern)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (name.isNotBlank()) {
+                    onConfirm(name)
+                }
+                onDismiss() // Close dialog after confirm button press regardless of input
+            }) {
+                Text("Hinzufügen")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Abbrechen")
+            }
+        }
+    )
+}
+
+@Composable
+fun DeleteGeneralActivityDialog(
+    activityType: GeneralActivityType,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aktivität löschen?") },
+        text = { Text("Möchtest du '${activityType.name}' wirklich löschen? Alle zugehörigen Log-Einträge werden ebenfalls entfernt.") },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Löschen")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Abbrechen")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun AddActivityDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, ActivityType, String, String, String?, String) -> Unit // NEU: String für repetitionRate
@@ -233,7 +384,7 @@ fun AddActivityDialog(
     var repetitionRate by remember { mutableStateOf("1") } // NEU: State hinzufügen
     var selectedType by remember { mutableStateOf(ActivityType.REPETITION) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
-    val activityTypes = ActivityType.values()
+    val activityTypes = ActivityType.entries.toTypedArray() // Use entries for Enum
 
     val dailyTargetLabel = when (selectedType) {
         ActivityType.TIME -> "Tagesziel (Sek.)"
@@ -305,7 +456,7 @@ fun AddActivityDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                
+
                 // NEU: Eingabefeld hinzufügen
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
@@ -329,15 +480,16 @@ fun AddActivityDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { 
+            Button(onClick = {
                 onConfirm(
-                    name, 
-                    selectedType, 
-                    dailyTarget, 
-                    valuePerSet, 
-                    weight, 
+                    name,
+                    selectedType,
+                    dailyTarget,
+                    valuePerSet,
+                    weight,
                     repetitionRate // NEU: Parameter übergeben
-                ) 
+                )
+                onDismiss() // Close dialog after confirm button press
             }) {
                 Text("Hinzufügen")
             }
@@ -365,9 +517,9 @@ fun DashboardItemView(
         else -> " Wdh."
     }
     val targetValuePerSetSuffix = when (category.activityType) {
-         ActivityType.TIME -> " Sek./Satz"
-         ActivityType.WEIGHTED -> " Wdh./Satz @ ${category.targetWeight ?: "-"} kg"
-         else -> " Wdh./Satz"
+        ActivityType.TIME -> " Sek./Satz"
+        ActivityType.WEIGHTED -> " Wdh./Satz @ ${category.targetWeight ?: "-"} kg"
+        else -> " Wdh./Satz"
     }
 
     val goalReached = item.valueToday >= category.dailyTargetValue && category.dailyTargetValue > 0
@@ -407,7 +559,7 @@ fun DashboardItemView(
             }
 
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-               val progress = if (category.dailyTargetValue > 0) {
+                val progress = if (category.dailyTargetValue > 0) {
                     (item.valueToday.toFloat() / category.dailyTargetValue.toFloat()).coerceIn(0f, 1f)
                 } else {
                     0f
@@ -442,7 +594,7 @@ fun DashboardItemView(
                     IconButton(onClick = { onAddSet(item) }) {
                         Icon(Icons.Default.Add, contentDescription = "Add Set")
                     }
-                     Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }

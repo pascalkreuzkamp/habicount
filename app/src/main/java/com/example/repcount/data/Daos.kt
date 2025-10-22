@@ -69,3 +69,31 @@ interface DailyLogDao {
     @Query("SELECT * FROM daily_logs")
     fun getAllLogs(): Flow<List<DailyLog>>
 }
+
+// NEU: DAO für allgemeine Aktivitätstypen
+@Dao
+interface GeneralActivityTypeDao {
+    @Insert
+    suspend fun insert(activityType: GeneralActivityType)
+
+    @Delete
+    suspend fun delete(activityType: GeneralActivityType)
+
+    @Query("SELECT * FROM general_activity_types ORDER BY name ASC")
+    fun getAllTypes(): Flow<List<GeneralActivityType>>
+}
+
+// NEU: DAO für allgemeine Aktivitätslogs
+@Dao
+interface GeneralActivityLogDao {
+    @Insert
+    suspend fun insert(log: GeneralActivityLog)
+
+    // Löscht einen spezifischen Log-Eintrag für einen Typ an einem Datum
+    @Query("DELETE FROM general_activity_logs WHERE activityTypeId = :typeId AND date = :date")
+    suspend fun deleteLog(typeId: Int, date: Long)
+
+    // Holt alle Logs für ein spezifisches Datum
+    @Query("SELECT * FROM general_activity_logs WHERE date = :date")
+    fun getLogsForDay(date: Long): Flow<List<GeneralActivityLog>>
+}
