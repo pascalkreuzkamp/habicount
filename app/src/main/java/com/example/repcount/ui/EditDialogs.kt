@@ -89,7 +89,7 @@ fun EditActivityDialog(
                 OutlinedTextField(
                     value = repetitionRate,
                     onValueChange = { repetitionRate = it },
-                    label = { Text("Wiederholen alle (Tage)") },
+                    label = { Text("Wiederholen alle (Tage, 0=einmalig)") }, // Label angepasst
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )

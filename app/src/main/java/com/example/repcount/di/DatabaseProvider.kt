@@ -16,14 +16,14 @@ class DatabaseProvider(private val db: Provider<AppDatabase>) {
             val database = db.get()
             val categoryDao = database.exerciseCategoryDao()
 
-            // Helfer für Ankerdatum (Start des Tages)
+            // NEU: Helfer für Ankerdatum
             val anchorDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
             // Beispiel für Repetition
             val pushupCategory = ExerciseCategory(
                 name = "Pushups",
                 activityType = ActivityType.REPETITION,
-                dailyTargetValue = 50,
+                dailyTargetValue = 50, 
                 targetValuePerSet = 10,
                 repetitionRateInDays = 1, // Täglich
                 scheduleAnchorDate = anchorDate
@@ -47,7 +47,6 @@ class DatabaseProvider(private val db: Provider<AppDatabase>) {
                 repetitionRateInDays = 1, // Täglich
                 scheduleAnchorDate = anchorDate
             )
-
 
             categoryDao.insert(pushupCategory)
             categoryDao.insert(pullupCategory)

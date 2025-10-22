@@ -75,32 +75,50 @@ class DashboardViewModel @Inject constructor(
         _currentDate
     ) { categories, date -> Pair(categories, date) }
         .flatMapLatest { (categories, date) ->
-            
-            // NEU: Filterlogik (Kriterium 4)
+
+            // Aktuellen Tag als Long für Vergleiche holen
+            val currentTimestamp = getStartOfDay(date)
+
             val filteredCategories = categories.filter { category ->
-                // Fall 1: Standard (täglich) oder Altdaten (wo Ankerdatum 0L ist)
-                if (category.repetitionRateInDays <= 1 || category.scheduleAnchorDate == 0L) {
-                    true
+
+                // 1. Prüfen, ob die Aktivität bereits deaktiviert wurde *vor* oder *an* diesem Tag
+                if (category.deactivationDate != null && currentTimestamp >= category.deactivationDate!!) {
+                    false // Aktivität ist für diesen Tag (und folgende) deaktiviert
                 } else {
-                // Fall 2: Geplant
-                    val anchorDate = java.time.Instant.ofEpochMilli(category.scheduleAnchorDate)
-                        .atZone(ZoneId.systemDefault())
-                        .toLocalDate()
-                    val currentDate = date // 'date' ist das _currentDate.value
+                    // 2. Prüfen, ob die Aktivität an diesem Tag überhaupt aktiv ist (AnchorDate + Rate)
+                    val rate = category.repetitionRateInDays
 
-                    val daysDifference = ChronoUnit.DAYS.between(anchorDate, currentDate)
+                    // Fallback für Altdaten (wo Ankerdatum 0L ist - sollten durch Migration nicht mehr oft vorkommen)
+                    if (category.scheduleAnchorDate == 0L) {
+                         rate == 1 // Nur anzeigen, wenn täglich
+                    } else {
+                        val anchorDate = java.time.Instant.ofEpochMilli(category.scheduleAnchorDate)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                        val currentDate = date // 'date' ist _currentDate.value
+                        val daysDifference = ChronoUnit.DAYS.between(anchorDate, currentDate)
 
-                    // Sichtbarkeits-Bedingung
-                    daysDifference >= 0 && (daysDifference % category.repetitionRateInDays == 0L)
+                        // Aktivität darf nie vor ihrem Ankerdatum angezeigt werden
+                        if (daysDifference < 0) {
+                            false
+                        } else {
+                            // Logik basierend auf der Rate
+                            when (rate) {
+                                0 -> daysDifference == 0L // Einmalig am Ankerdatum
+                                1 -> true               // Täglich ab Ankerdatum
+                                else -> (daysDifference % rate == 0L) // Geplant alle X Tage
+                            }
+                        }
+                    }
                 }
             }
-            
-            // Verwende filteredCategories statt categories
-            if (filteredCategories.isEmpty()) { 
+
+            // ... (Rest der Logik mit categoryProgressFlows bleibt gleich) ...
+            if (filteredCategories.isEmpty()) { // Verwende filteredCategories
                 MutableStateFlow(emptyList())
             } else {
-                val categoryProgressFlows: List<Flow<DashboardItem>> = filteredCategories.map { category ->
-                    val startOfDay = getStartOfDay(date)
+                val categoryProgressFlows: List<Flow<DashboardItem>> = filteredCategories.map { category -> // Verwende filteredCategories
+                    val startOfDay = getStartOfDay(date) // 'date' verwenden, nicht currentTimestamp
                     val endOfDay = getEndOfDay(date)
                     val setsFlow: Flow<List<WorkoutSet>> = workoutSetDao.getSetsForDay(category.id, startOfDay, endOfDay)
 
@@ -155,9 +173,18 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun deleteActivity(category: ExerciseCategory) {
+    // Umbenannt von deleteActivity und Parameter hinzugefügt
+    fun deactivateActivityFromDate(category: ExerciseCategory, deactivationStartDate: LocalDate) {
         viewModelScope.launch {
-            exerciseCategoryDao.delete(category)
+            // Hol den Start des Tages als Long-Timestamp
+            val deactivationTimestamp = getStartOfDay(deactivationStartDate)
+
+            // Nur updaten, wenn noch nicht deaktiviert oder das neue Datum früher ist
+            if (category.deactivationDate == null || deactivationTimestamp < category.deactivationDate!!) {
+                exerciseCategoryDao.update(
+                    category.copy(deactivationDate = deactivationTimestamp)
+                )
+            }
         }
     }
 
@@ -242,14 +269,17 @@ class DashboardViewModel @Inject constructor(
         dailyTarget: String,
         valuePerSet: String,
         weight: String?,
-        repetitionRate: String // NEU
+        repetitionRate: String
     ) {
        viewModelScope.launch {
             val target = dailyTarget.toIntOrNull() ?: 0
             val value = valuePerSet.toIntOrNull() ?: 0
             val weightFloat = if (type == ActivityType.WEIGHTED) weight?.toFloatOrNull() else null
-            val rate = repetitionRate.toIntOrNull() ?: 1 // NEU: Rate parsen (Fallback 1)
-            val anchorDate = getStartOfDay(LocalDate.now()) // NEU: Ankerdatum holen
+            
+            val rate = repetitionRate.toIntOrNull() ?: 1
+
+            // NEU: Ankerdatum ist das aktuell im Dashboard ausgewählte Datum
+            val anchorDate = getStartOfDay(_currentDate.value)
 
             if (name.isNotBlank()) {
                 exerciseCategoryDao.insert(
@@ -259,8 +289,10 @@ class DashboardViewModel @Inject constructor(
                         dailyTargetValue = target,
                         targetValuePerSet = value,
                         targetWeight = weightFloat,
-                        repetitionRateInDays = if (rate <= 0) 1 else rate, // NEU (Sicherstellen, dass Rate >= 1)
-                        scheduleAnchorDate = anchorDate // NEU
+                        repetitionRateInDays = if (rate < 0) 1 else rate,
+                        scheduleAnchorDate = anchorDate,
+                        deactivationDate = null // NEU: Explizit null setzen
+                        // Entfernt: isActive = true
                     )
                 )
             }

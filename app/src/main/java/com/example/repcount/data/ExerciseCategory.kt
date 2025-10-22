@@ -12,6 +12,9 @@ data class ExerciseCategory(
     val dailyTargetValue: Int,
     val targetValuePerSet: Int,
     val targetWeight: Float? = null,
-    val repetitionRateInDays: Int = 1, // NEU (Standard: 1 = täglich)
-    val scheduleAnchorDate: Long = 0L    // NEU (Standard: 0L, wird beim Erstellen gesetzt)
+    val repetitionRateInDays: Int = 1, // 0 = einmalig, 1 = täglich, 2+ = alle X Tage
+    val scheduleAnchorDate: Long = 0L,  // Start-Timestamp des Erstellungstages
+    // NEU: Zeitstempel (Start des Tages), ab dem die Aktivität nicht mehr angezeigt wird. Null = aktiv.
+    val deactivationDate: Long? = null
+    // Entfernt: val isActive: Boolean = true
 )

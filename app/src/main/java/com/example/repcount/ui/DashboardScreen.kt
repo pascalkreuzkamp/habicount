@@ -75,7 +75,7 @@ fun DashboardScreen(
     val dashboardItems by viewModel.dashboardItems.collectAsState()
     val currentDate by viewModel.currentDate.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-    var showDeleteActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
+    var showDeactivateActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
     val timerState by viewModel.timerState.collectAsState()
     val countdownRemaining by viewModel.countdownRemainingSeconds.collectAsState()
     val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
@@ -148,7 +148,11 @@ fun DashboardScreen(
                             onClickItem = {
                                 navController.navigate("detail/${item.category.id}")
                             },
-                            onLongClick = { dashboardItem -> showDeleteActivityDialog = dashboardItem.category }
+                            onLongClick = { dashboardItem ->
+                                showDeactivateActivityDialog = dashboardItem.category
+                                // Das Datum für die Deaktivierung ist das Datum der Seite, auf der lang gedrückt wurde
+                                // Dieses Datum wird im Dialog-Callback verwendet.
+                            }
                         )
                     }
                     item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -166,13 +170,14 @@ fun DashboardScreen(
             )
         }
 
-        if (showDeleteActivityDialog != null) {
-            DeleteActivityConfirmationDialog(
-                category = showDeleteActivityDialog!!,
-                onDismiss = { showDeleteActivityDialog = null },
+        if (showDeactivateActivityDialog != null) {
+            DeactivateActivityConfirmationDialog( // Umbenannt
+                category = showDeactivateActivityDialog!!,
+                onDismiss = { showDeactivateActivityDialog = null },
                 onConfirm = {
-                    viewModel.deleteActivity(showDeleteActivityDialog!!)
-                    showDeleteActivityDialog = null
+                    // NEU: Übergebe das aktuelle Datum aus dem ViewModel
+                    viewModel.deactivateActivityFromDate(showDeactivateActivityDialog!!, currentDate)
+                    showDeactivateActivityDialog = null
                 }
             )
         }
@@ -188,21 +193,23 @@ fun DashboardScreen(
 }
 
 @Composable
-fun DeleteActivityConfirmationDialog(
+fun DeactivateActivityConfirmationDialog( // Umbenannt
     category: ExerciseCategory,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aktivität löschen?") },
-        text = { Text("Möchtest du die Aktivität '${category.name}' und alle zugehörigen Einträge wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.") },
+        title = { Text("Aktivität deaktivieren?") }, // Titel angepasst
+        // Text angepasst, um die Auswirkung zu erklären
+        text = { Text("Möchtest du die Aktivität '${category.name}' ab dem aktuell ausgewählten Tag deaktivieren? Sie wird an diesem und zukünftigen Tagen nicht mehr angezeigt. Vergangene Einträge bleiben erhalten.") },
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                // Farbe ggf. anpassen (nicht mehr Error, vielleicht Primary oder Default)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("Löschen")
+                Text("Deaktivieren") // Button-Text angepasst
             }
         },
         dismissButton = {
@@ -304,7 +311,7 @@ fun AddActivityDialog(
                 OutlinedTextField(
                     value = repetitionRate,
                     onValueChange = { repetitionRate = it },
-                    label = { Text("Wiederholen alle (Tage)") },
+                    label = { Text("Wiederholen alle (Tage, 0=einmalig)") }, // Label angepasst
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -93,7 +93,8 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
             
-            val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays // NEU
+            // NEU: Rate parsen (Fallback auf alte Rate, wenn ungültig)
+            val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays
             
             val updatedCategory = currentCategory.copy(
                 name = name,
@@ -104,7 +105,8 @@ class DetailViewModel @Inject constructor(
                 } else {
                     null
                 },
-                repetitionRateInDays = if (rate <= 0) 1 else rate // NEU (Ankerdatum wird nicht geändert)
+                repetitionRateInDays = if (rate < 0) currentCategory.repetitionRateInDays else rate
+                // scheduleAnchorDate und deactivationDate bleiben beim Bearbeiten unberührt
             )
             exerciseCategoryDao.update(updatedCategory)
         }
