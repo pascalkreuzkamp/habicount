@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.DayOfWeek // NEU
+import java.time.Instant   // NEU (für timestampToLocalDate)
 import javax.inject.Inject
 
 // Enum für den Timer-Status (bleibt gleich)
@@ -54,6 +56,9 @@ class DashboardViewModel @Inject constructor(
     private val generalActivityLogDao: GeneralActivityLogDao,   // NEU
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    // NEU: Wochenziel-Konstante
+    private val WEEKLY_ACTIVITY_GOAL = 5
 
     // --- State für aktuelles Datum ---
     private val _currentDate = MutableStateFlow(LocalDate.now())
@@ -86,6 +91,63 @@ class DashboardViewModel @Inject constructor(
         generalActivityLogDao.getLogsForDay(startOfDay)
             .map { logs -> logs.map { it.activityTypeId }.toSet() } // Wandelt die Log-Liste in ein Set von IDs um
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet()) // Default ist ein leeres Set
+
+    // NEU: StateFlow für Wochenfortschritt
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weeklyProgress: StateFlow<Pair<Int, Int>> = _currentDate.flatMapLatest { currentDate ->
+        // a. Woche definieren
+        val startOfWeek = currentDate.with(DayOfWeek.MONDAY)
+        val endOfWeek = currentDate.with(DayOfWeek.SUNDAY)
+        val startTs = getStartOfDay(startOfWeek)
+        // Korrektur: endTs muss das Ende des letzten Wochentages sein
+        val endTs = getEndOfDay(endOfWeek)
+
+        // b. Daten-Flows kombinieren
+        combine(
+            generalActivityLogDao.getLogsForPeriod(startTs, endTs),
+            workoutSetDao.getSetsForPeriod(startTs, endTs),
+            exerciseCategoryDao.getAllCategories() // Hole alle Kategorien für Zielwerte
+        ) { logs, sets, categories ->
+            // c. "Aktive Tage" berechnen
+            val activeDays = mutableSetOf<LocalDate>()
+            val categoryMap = categories.associateBy { it.id } // Map für schnellen Zugriff auf Ziele
+
+            // Kriterium 1: Allgemeine Aktivitäten hinzufügen
+            logs.forEach { log ->
+                activeDays.add(timestampToLocalDate(log.date))
+            }
+
+            // Kriterium 2: Erreichte Trainingsziele hinzufügen
+            // Gruppiere Sätze nach Tag
+            val dailySets = sets.groupBy { timestampToLocalDate(it.timestamp) }
+
+            dailySets.forEach { (day, setsForDay) ->
+                // Gruppiere die Sätze des Tages nach Kategorie und summiere die Werte
+                val categoryTotalsForDay = setsForDay.groupBy { it.categoryId }
+                    .mapValues { catEntry -> catEntry.value.sumOf { it.valueCompleted } }
+
+                // Prüfe, ob für diesen Tag *irgendein* aktives Ziel erreicht wurde
+                val goalMetOnDay = categoryTotalsForDay.any { (catId, totalValue) ->
+                    val category = categoryMap[catId]
+                    // Prüfe, ob die Kategorie existiert, aktiv ist und ein Ziel > 0 hat
+                    category != null && category.deactivationDate == null // Oder deine Logik für Aktivität
+                            && category.dailyTargetValue > 0
+                            && totalValue >= category.dailyTargetValue
+                }
+
+                if (goalMetOnDay) {
+                    activeDays.add(day)
+                }
+            }
+
+            // d. Ergebnis: Zähle aktive Tage innerhalb der definierten Woche
+            // (Filterung auf Woche ist eigentlich durch die DB-Queries schon erfolgt,
+            // aber zur Sicherheit doppelt prüfen)
+            val countInWeek = activeDays.count { !it.isBefore(startOfWeek) && !it.isAfter(endOfWeek) }
+            Pair(countInWeek, WEEKLY_ACTIVITY_GOAL)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(0, WEEKLY_ACTIVITY_GOAL)) // Initialwert
+
 
     // --- Dashboard Items anpassen ---
     val dashboardItems: StateFlow<List<DashboardItem>> = combine(
@@ -359,4 +421,9 @@ class DashboardViewModel @Inject constructor(
     private fun getEndOfDay(date: LocalDate): Long {
         return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
     }
-}
+
+    // NEU: Hilfsfunktion Timestamp zu LocalDate
+    private fun timestampToLocalDate(timestamp: Long): LocalDate {
+        return Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+} // Ende der ViewModel-Klasse

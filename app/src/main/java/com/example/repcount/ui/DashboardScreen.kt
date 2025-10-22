@@ -76,6 +76,9 @@ import com.example.repcount.data.GeneralActivityType           // Für Datenmode
 // import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator // NEU
+import androidx.compose.foundation.shape.RoundedCornerShape // NEU
+import androidx.compose.ui.draw.clip // NEU
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) // Added ExperimentalLayoutApi
 @Composable
@@ -93,6 +96,9 @@ fun DashboardScreen(
     val toggledTypes by viewModel.toggledGeneralActivities.collectAsState()
     var showAddGeneralActivityDialog by remember { mutableStateOf(false) }
     var showDeleteGeneralActivityDialog by remember { mutableStateOf<GeneralActivityType?>(null) }
+
+    // NEU: Wochenfortschritt sammeln
+    val weeklyProgress by viewModel.weeklyProgress.collectAsState()
 
     val timerState by viewModel.timerState.collectAsState()
     val countdownRemaining by viewModel.countdownRemainingSeconds.collectAsState()
@@ -270,6 +276,19 @@ fun DashboardScreen(
             )
         }
 
+        // NEU: Wochenfortschrittsbalken hinzufügen
+        val (currentDays, goalDays) = weeklyProgress
+        WeeklyProgressBar(
+            currentDays = currentDays,
+            goalDays = goalDays,
+            modifier = Modifier
+                .align(Alignment.BottomCenter) // Am unteren Rand ausrichten
+                .padding(bottom = 80.dp) // Abstand zum unteren Rand (über BottomNavBar/FAB)
+                .padding(horizontal = 8.dp) // Optional: Zusätzlicher horizontaler Abstand
+        )
+
+
+        // TimerOverlay bleibt ganz oben/hinten
         TimerOverlay(
             timerState = timerState,
             countdownRemainingSeconds = countdownRemaining,
@@ -277,7 +296,8 @@ fun DashboardScreen(
             timerTargetSeconds = timerTarget,
             onCancel = viewModel::cancelTimer
         )
-    } // End Box
+
+    } // Ende Box
 }
 
 @Composable
@@ -598,5 +618,42 @@ fun DashboardItemView(
                 }
             }
         }
+    }
+}
+
+// NEU: Composable für den Wochenfortschrittsbalken
+@Composable
+fun WeeklyProgressBar(
+    currentDays: Int,
+    goalDays: Int,
+    modifier: Modifier = Modifier // Modifier übergeben
+) {
+    Column(
+        modifier = modifier // Modifier anwenden
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp) // Padding für links/rechts
+    ) {
+        Text(
+            "Wochenziel: $currentDays / $goalDays aktive Tage",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(bottom = 4.dp) // Kleiner Abstand zum Balken
+        )
+        val progress = if (goalDays > 0) { // Division durch Null verhindern
+            (currentDays.toFloat() / goalDays.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val isGoalMet = currentDays >= goalDays
+        val barColor = if (isGoalMet) Color(0xFF4CAF50) /* Grün */ else MaterialTheme.colorScheme.primary
+
+        LinearProgressIndicator(
+            progress = { progress }, // Verwende die lambda-Version für neuere Compose-Versionen
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp)), // Runde Ecken
+            color = barColor,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        )
     }
 }

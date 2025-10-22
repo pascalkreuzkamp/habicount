@@ -53,6 +53,10 @@ interface WorkoutSetDao {
 
     @Query("SELECT * FROM workout_sets WHERE categoryId = :categoryId ORDER BY timestamp DESC")
     fun getSetsForCategory(categoryId: Int): Flow<List<WorkoutSet>>
+
+    // NEU: Holt alle Sätze für einen Zeitraum
+    @Query("SELECT * FROM workout_sets WHERE timestamp BETWEEN :startTime AND :endTime")
+    fun getSetsForPeriod(startTime: Long, endTime: Long): Flow<List<WorkoutSet>>
 }
 
 @Dao
@@ -96,4 +100,8 @@ interface GeneralActivityLogDao {
     // Holt alle Logs für ein spezifisches Datum
     @Query("SELECT * FROM general_activity_logs WHERE date = :date")
     fun getLogsForDay(date: Long): Flow<List<GeneralActivityLog>>
+
+    // NEU: Holt alle Logs für einen Zeitraum
+    @Query("SELECT * FROM general_activity_logs WHERE date BETWEEN :startDate AND :endDate")
+    fun getLogsForPeriod(startDate: Long, endDate: Long): Flow<List<GeneralActivityLog>>
 }
