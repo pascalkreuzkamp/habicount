@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.LocalTime // NEU
 import java.time.DayOfWeek // NEU
 import java.time.Instant   // NEU (für timestampToLocalDate)
 import javax.inject.Inject

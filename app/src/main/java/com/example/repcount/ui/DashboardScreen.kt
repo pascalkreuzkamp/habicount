@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,8 +40,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -131,31 +134,60 @@ fun DashboardScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { viewModel.navigateToPreviousDay() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Vorheriger Tag")
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shadowElevation = 4.dp // Standard App-Bar-Schatten
+                ) {
+                    Column {
+                        // Obere Zeile: Titel und Einstellungen
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp) // Reduzierte Höhe
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Dashboard",
+                                style = MaterialTheme.typography.titleMedium // Etwas kleiner
+                            )
+                            IconButton(onClick = { navController.navigate("settings") }) {
+                                Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
+                            }
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = { viewModel.navigateToNextDay() }) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "Nächster Tag")
+                        // Untere Zeile: Datumsnavigation
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp), // Reduzierte Höhe
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(onClick = { viewModel.navigateToPreviousDay() }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Vorheriger Tag")
+                            }
+                            Text(
+                                text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
+                                style = MaterialTheme.typography.bodyLarge // Etwas kleiner
+                            )
+                            IconButton(onClick = { viewModel.navigateToNextDay() }) {
+                                Icon(Icons.Default.ArrowForward, contentDescription = "Nächster Tag")
+                            }
                         }
                     }
-                )
+                }
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = { showAddDialog = true }) {
+                FloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.padding(bottom = 16.dp) // Hier das Padding hinzufügen
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Add Activity")
                 }
             },
             floatingActionButtonPosition = FabPosition.End
+
         ) { padding ->
             HorizontalPager(
                 state = pagerState,
@@ -224,7 +256,7 @@ fun DashboardScreen(
 
 
                     // Spacer am Ende für FAB Platz
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
+                    item { Spacer(modifier = Modifier.height(100.dp)) }
                 } // End LazyColumn
             } // End HorizontalPager
         } // End Scaffold Content Padding
@@ -283,8 +315,8 @@ fun DashboardScreen(
             goalDays = goalDays,
             modifier = Modifier
                 .align(Alignment.BottomCenter) // Am unteren Rand ausrichten
-                .padding(bottom = 80.dp) // Abstand zum unteren Rand (über BottomNavBar/FAB)
-                .padding(horizontal = 8.dp) // Optional: Zusätzlicher horizontaler Abstand
+                .padding(bottom = 8.dp) // Abstand zum unteren Rand (über BottomNavBar/FAB)
+                .padding(horizontal = 4.dp) // Optional: Zusätzlicher horizontaler Abstand
         )
 
 
@@ -553,7 +585,7 @@ fun DashboardItemView(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .defaultMinSize(minHeight = 120.dp)
+            .defaultMinSize(minHeight = 100.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClickItem() },
@@ -631,10 +663,10 @@ fun WeeklyProgressBar(
     Column(
         modifier = modifier // Modifier anwenden
             .fillMaxWidth()
-            .padding(horizontal = 16.dp) // Padding für links/rechts
+            .padding(horizontal = 12.dp) // Padding für links/rechts
     ) {
         Text(
-            "Wochenziel: $currentDays / $goalDays aktive Tage",
+            "Weekly goal: $currentDays / $goalDays active days",
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(bottom = 4.dp) // Kleiner Abstand zum Balken
         )

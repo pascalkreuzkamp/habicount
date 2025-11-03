@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.repcount.ui.DashboardViewModel
+import com.example.repcount.ui.SettingsScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,9 @@ fun AppNavigation(dashboardViewModel: DashboardViewModel) {
                      categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
                      navController = navController
                  )
+            }
+            composable("settings") {
+                SettingsScreen(navController = navController)
             }
         }
     }

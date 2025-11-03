@@ -4,8 +4,10 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
- @Entity(
+@Serializable
+@Entity(
     tableName = "workout_sets",
     foreignKeys = [
         ForeignKey(
