@@ -35,11 +35,15 @@ fun AppNavigation(dashboardViewModel: DashboardViewModel) {
                 StatisticsScreen(navController = navController)
             }
             composable(
-                route = "detail/{categoryId}",
-                arguments = listOf(navArgument("categoryId") { type = NavType.IntType })
+                route = "detail/{categoryId}/{date}", // Geändert
+                arguments = listOf(
+                    navArgument("categoryId") { type = NavType.IntType },
+                    navArgument("date") { type = NavType.StringType } // Hinzugefügt
+                )
             ) { backStackEntry ->
                 DetailScreen(
                     categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
+                    dateString = backStackEntry.arguments?.getString("date"), // Hinzugefügt
                     navController = navController
                 )
             }

@@ -242,7 +242,10 @@ fun DashboardScreen(
                             onAddSet = viewModel::addWorkoutSet,
                             onStartTimeSet = { dashboardItem -> viewModel.startTimerFlow(dashboardItem.category) },
                             onClickItem = {
-                                navController.navigate("detail/${item.category.id}")
+                                // --- START DER ÄNDERZUNG ---
+                                val dateString = currentDate.toString() // Hole das aktuelle Datum als String
+                                navController.navigate("detail/${item.category.id}/$dateString")
+                                // --- ENDE DER ÄNDERZUNG ---
                             },
                             onLongClick = { dashboardItem ->
                                 showDeactivateActivityDialog = dashboardItem.category

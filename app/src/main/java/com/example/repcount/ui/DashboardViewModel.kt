@@ -244,11 +244,27 @@ class DashboardViewModel @Inject constructor(
 
     private fun addWorkoutSetInternal(category: ExerciseCategory) {
          viewModelScope.launch {
+            // --- START DER ÄNDERUNG ---
+
+            // 1. Hole das aktuell im Dashboard ausgewählte Datum
+            val selectedDate = _currentDate.value // Typ: LocalDate
+
+            // 2. Hole die aktuelle Uhrzeit
+            val currentTime = LocalTime.now()
+
+            // 3. Kombiniere das ausgewählte Datum mit der aktuellen Uhrzeit
+            val combinedDateTime = selectedDate.atTime(currentTime)
+
+            // 4. Konvertiere dies in einen Long-Timestamp
+            val newTimestamp = combinedDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+            // --- ENDE DER ÄNDERUNG ---
+
             val newSet = WorkoutSet(
                 categoryId = category.id,
                 valueCompleted = category.targetValuePerSet,
                 weightUsed = if (category.activityType == ActivityType.WEIGHTED) category.targetWeight else null,
-                timestamp = System.currentTimeMillis()
+                timestamp = newTimestamp // Verwende den neu berechneten Timestamp
             )
             workoutSetDao.insert(newSet)
         }

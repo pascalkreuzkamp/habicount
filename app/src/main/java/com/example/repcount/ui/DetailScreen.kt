@@ -62,6 +62,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.LocalDate // HINZUGEFÜGT
+import java.time.ZoneId // HINZUGEFÜGT
+import java.time.format.DateTimeFormatter // HINZUGEFÜGT
+import java.time.format.FormatStyle // HINZUGEFÜGT
 import java.util.Locale
 import javax.inject.Inject
 
@@ -74,14 +78,23 @@ class DetailViewModel @Inject constructor(
 
     val categoryId: Int = savedStateHandle.get<Int>("categoryId") ?: 0
 
+    // --- START DER ÄNDERUNG ---
+    private val dateString: String = savedStateHandle.get<String>("date") ?: LocalDate.now().toString()
+    val selectedDate: LocalDate = LocalDate.parse(dateString)
+
     val category: StateFlow<ExerciseCategory?> = 
         exerciseCategoryDao.getCategoryById(categoryId)
             .filterNotNull()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val workoutSets: StateFlow<List<WorkoutSet>> = 
-        workoutSetDao.getSetsForCategory(categoryId)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        workoutSetDao.getSetsForDay(
+            categoryId = categoryId,
+            startTime = getStartOfDay(selectedDate),
+            endTime = getEndOfDay(selectedDate)
+        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // --- ENDE DER ÄNDERUNG ---
 
     fun updateCategory(
         name: String, 
@@ -135,17 +148,34 @@ class DetailViewModel @Inject constructor(
             workoutSetDao.delete(workoutSet)
         }
     }
+
+    // --- HILFSFUNKTIONEN (Kopiert aus DashboardViewModel) ---
+    private fun getStartOfDay(date: LocalDate): Long {
+        return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    private fun getEndOfDay(date: LocalDate): Long {
+        return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
     categoryId: Int,
+    dateString: String?, // HINZUGEFÜGT
     navController: NavController,
     viewModel: DetailViewModel = hiltViewModel()
 ) {
     val category by viewModel.category.collectAsState()
     val sets by viewModel.workoutSets.collectAsState()
+
+    // --- START DER ÄNDERUNG ---
+    // Hole das Datum vom ViewModel (dort wurde es bereits geparst)
+    val selectedDate = viewModel.selectedDate 
+    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    val displayDate = if (selectedDate == LocalDate.now()) "Heute" else selectedDate.format(dateFormatter)
+    // --- ENDE DER ÄNDERUNG ---
 
     var showEditCategoryDialog by remember { mutableStateOf(false) }
     var showEditSetDialog by remember { mutableStateOf<WorkoutSet?>(null) }
@@ -192,6 +222,7 @@ fun DetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                // Titel angepasst, um Datum einzuschließen (optional, aber hilfreich)
                 title = { Text(category?.name ?: "Details") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
@@ -200,11 +231,11 @@ fun DetailScreen(
                 }
             )
         }
-    ) {
+    ) {padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(it)
+                .padding(padding)
         ) {
             if (categoryValue == null) { // categoryValue hier verwenden
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -269,11 +300,13 @@ fun DetailScreen(
 
                 Spacer(Modifier.height(16.dp))
 
+                // --- START DER ÄNDERUNG ---
                 Text(
-                    "Protokollierte Sätze",
+                    "Protokollierte Sätze für $displayDate", // Text angepasst
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
+                // --- ENDE DER ÄNDERUNG ---
                 Spacer(Modifier.height(8.dp))
 
                 LazyColumn(
