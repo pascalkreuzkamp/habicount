@@ -27,7 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.repcount.data.ActivityType
+import com.patrykandpatrick.vico.compose.axis.horizontal.bottomAxis
+import com.patrykandpatrick.vico.compose.axis.vertical.startAxis
+import com.patrykandpatrick.vico.compose.chart.Chart
+import com.patrykandpatrick.vico.compose.chart.column.columnChart
+import com.patrykandpatrick.vico.core.entry.entryModelOf
+import com.patrykandpatrick.vico.core.entry.entryOf
+import com.patrykandpatrick.vico.core.axis.AxisPosition
+import com.patrykandpatrick.vico.core.axis.formatter.AxisValueFormatter
 
 // Kalender-Imports auskommentieren oder entfernen:
 // import com.kizitonwose.calendar.compose.HorizontalCalendar
@@ -46,7 +55,7 @@ fun ActivityStatsScreen(
     viewModel: ActivityStatsViewModel = hiltViewModel()
 ) {
     val category by viewModel.category.collectAsState()
-    // val heatmapData by viewModel.heatmapData.collectAsState() // Wird nicht mehr direkt hier gebraucht
+    val heatmapData by viewModel.heatmapData.collectAsState()
     val totalVolume by viewModel.totalVolume.collectAsState()
 
     Scaffold(
@@ -95,7 +104,40 @@ fun ActivityStatsScreen(
                 */
                 // --- Bis hier ---
 
-                Text("(Weitere Statistiken folgen hier)") // Platzhalter
+                Text(
+                    "Tägliche $unitSuffix:",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (heatmapData.isNotEmpty()) {
+                    val sortedEntries = heatmapData.entries.sortedBy { it.key }
+                    val chartEntryModel = entryModelOf(
+                        sortedEntries.mapIndexed { index, entry ->
+                            entryOf(index.toFloat(), entry.value.toFloat())
+                        }
+                    )
+
+                    val horizontalAxisValueFormatter = AxisValueFormatter<AxisPosition.Horizontal.Bottom> { value, _ ->
+                        val index = value.toInt()
+                        if (index in sortedEntries.indices) {
+                            val date = sortedEntries[index].key
+                            date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+                        } else {
+                            ""
+                        }
+                    }
+
+                    Chart(
+                        chart = columnChart(),
+                        model = chartEntryModel,
+                        startAxis = startAxis(),
+                        bottomAxis = bottomAxis(valueFormatter = horizontalAxisValueFormatter),
+                        modifier = Modifier.height(200.dp).fillMaxWidth()
+                    )
+                } else {
+                     Text("Keine Daten verfügbar")
+                }
             }
         }
     }
