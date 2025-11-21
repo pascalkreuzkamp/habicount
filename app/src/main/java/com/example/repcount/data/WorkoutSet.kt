@@ -5,25 +5,30 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
+import com.example.repcount.data.ExerciseVariation
 
 @Serializable
 @Entity(
     tableName = "workout_sets",
     foreignKeys = [
         ForeignKey(
-            entity = ExerciseCategory::class,
+            entity = ExerciseVariation::class,
             parentColumns = ["id"],
-            childColumns = ["categoryId"],
+            childColumns = ["variationId"],
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["categoryId"])]
+    indices = [Index(value = ["variationId"])]
 )
 data class WorkoutSet(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
-    val categoryId: Int,
-    val valueCompleted: Int, // Umbenannt von repsCompleted
-    val weightUsed: Float? = null, // Hinzugefügt
-    val timestamp: Long
+    val variationId: Int = 0, // Default for migration
+    val valueCompleted: Int = 0, // Default for migration
+    val weightUsed: Float? = null,
+    val timestamp: Long,
+    
+    // Legacy fields for migration
+    val categoryId: Int? = null,
+    val repsCompleted: Int? = null
 )

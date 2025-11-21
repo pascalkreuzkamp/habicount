@@ -1,0 +1,90 @@
+package com.example.repcount.data.repository
+
+import com.example.repcount.data.ExerciseCategory
+import com.example.repcount.data.ExerciseCategoryDao
+import com.example.repcount.data.ExerciseVariation
+import com.example.repcount.data.ExerciseVariationDao
+import com.example.repcount.data.UserProgress
+import com.example.repcount.data.UserProgressDao
+import com.example.repcount.data.UserProgressWithVariation
+import com.example.repcount.data.WorkoutSet
+import com.example.repcount.data.WorkoutSetDao
+import kotlinx.coroutines.flow.Flow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class WorkoutRepository @Inject constructor(
+    private val exerciseCategoryDao: ExerciseCategoryDao,
+    private val exerciseVariationDao: ExerciseVariationDao,
+    private val userProgressDao: UserProgressDao,
+    private val workoutSetDao: WorkoutSetDao
+) {
+    // --- Exercise Categories ---
+    val allCategories: Flow<List<ExerciseCategory>> = exerciseCategoryDao.getAllCategories()
+
+    suspend fun insertCategory(category: ExerciseCategory): Long {
+        return exerciseCategoryDao.insert(category)
+    }
+
+    suspend fun updateCategory(category: ExerciseCategory) {
+        exerciseCategoryDao.update(category)
+    }
+
+    suspend fun deleteCategory(category: ExerciseCategory) {
+        exerciseCategoryDao.delete(category)
+    }
+
+    // --- Exercise Variations ---
+    fun getVariationsForCategory(categoryId: Int): Flow<List<ExerciseVariation>> {
+        return exerciseVariationDao.getVariationsForCategory(categoryId)
+    }
+
+    suspend fun insertVariation(variation: ExerciseVariation): Long {
+        return exerciseVariationDao.insert(variation)
+    }
+
+    suspend fun updateVariation(variation: ExerciseVariation) {
+        exerciseVariationDao.update(variation)
+    }
+
+    suspend fun deleteVariation(variation: ExerciseVariation) {
+        exerciseVariationDao.delete(variation)
+    }
+
+    // --- User Progress ---
+    val allProgressWithVariation: Flow<List<UserProgressWithVariation>> = userProgressDao.getAllProgressWithVariation()
+
+    fun getProgressForCategory(categoryId: Int): Flow<UserProgress?> {
+        return userProgressDao.getProgressForCategory(categoryId)
+    }
+    
+    suspend fun getProgressForCategorySync(categoryId: Int): UserProgress? {
+        return userProgressDao.getProgressForCategorySync(categoryId)
+    }
+
+    suspend fun insertProgress(progress: UserProgress) {
+        userProgressDao.insert(progress)
+    }
+
+    suspend fun updateProgress(progress: UserProgress) {
+        userProgressDao.update(progress)
+    }
+
+    // --- Workout Sets ---
+    fun getSetsForDay(categoryId: Int, startTime: Long, endTime: Long): Flow<List<WorkoutSet>> {
+        return workoutSetDao.getSetsForDay(categoryId, startTime, endTime)
+    }
+    
+    fun getSetsForPeriod(startTime: Long, endTime: Long): Flow<List<WorkoutSet>> {
+        return workoutSetDao.getSetsForPeriod(startTime, endTime)
+    }
+
+    suspend fun insertSet(workoutSet: WorkoutSet) {
+        workoutSetDao.insert(workoutSet)
+    }
+
+    suspend fun deleteSet(workoutSet: WorkoutSet) {
+        workoutSetDao.delete(workoutSet)
+    }
+}

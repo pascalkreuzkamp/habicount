@@ -1,9 +1,13 @@
 package com.example.repcount.ui
 
 import com.example.repcount.data.ExerciseCategory
+import com.example.repcount.data.ExerciseVariation
+import com.example.repcount.data.UserProgress
 
 data class DashboardItem(
     val category: ExerciseCategory,
-    val valueToday: Int, // Umbenannt von repsToday
-    val weightToday: Float? = null // Hinzugefügt für gewichtete Übungen (optional)
+    val currentVariation: ExerciseVariation?,
+    val userProgress: UserProgress?,
+    val valueToday: Int,
+    val weightToday: Float? = null
 )

@@ -21,20 +21,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
+import com.example.repcount.data.UserProgress // NEU
 import com.example.repcount.data.WorkoutSet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditActivityDialog(
     category: ExerciseCategory,
+    progress: UserProgress?, // NEU
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String?, String) -> Unit // NEU: String für repetitionRate
+    onConfirm: (String, String, String, String?, String) -> Unit
 ) {
     var name by remember { mutableStateOf(category.name) }
-    var dailyTarget by remember { mutableStateOf(category.dailyTargetValue.toString()) }
-    var valuePerSet by remember { mutableStateOf(category.targetValuePerSet.toString()) }
-    var weight by remember { mutableStateOf(category.targetWeight?.toString() ?: "") }
-    var repetitionRate by remember { mutableStateOf(category.repetitionRateInDays.toString()) } // NEU: State
+    var dailyTarget by remember { mutableStateOf(progress?.dailyGoal?.toString() ?: "0") }
+    var valuePerSet by remember { mutableStateOf(progress?.repsPerSet?.toString() ?: "0") }
+    var weight by remember { mutableStateOf(progress?.targetWeight?.toString() ?: "") } // NEU: aus Progress
+    var repetitionRate by remember { mutableStateOf(category.repetitionRateInDays.toString()) }
     val selectedType = category.activityType
 
     val dailyTargetLabel = when (selectedType) {

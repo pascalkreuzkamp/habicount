@@ -567,17 +567,25 @@ fun DashboardItemView(
     onLongClick: (DashboardItem) -> Unit
 ) {
     val category = item.category
+    val progress = item.userProgress
+    val variation = item.currentVariation
+
+    // Fallback values if progress is missing (e.g. old data)
+    val dailyTarget = progress?.dailyGoal ?: 0
+    val targetPerSet = progress?.repsPerSet ?: 0
+    val variationName = variation?.name ?: "Standard"
+
     val valueSuffix = when (category.activityType) {
         ActivityType.TIME -> " Sek."
         else -> " Wdh."
     }
     val targetValuePerSetSuffix = when (category.activityType) {
         ActivityType.TIME -> " Sek./Satz"
-        ActivityType.WEIGHTED -> " Wdh./Satz @ ${category.targetWeight ?: "-"} kg"
+        ActivityType.WEIGHTED -> " Wdh./Satz @ ${progress?.targetWeight ?: "-"} kg"
         else -> " Wdh./Satz"
     }
 
-    val goalReached = item.valueToday >= category.dailyTargetValue && category.dailyTargetValue > 0
+    val goalReached = item.valueToday >= dailyTarget && dailyTarget > 0
     val indicatorColor = if (goalReached) {
         Color(0xFF4CAF50)
     } else {
@@ -602,26 +610,33 @@ fun DashboardItemView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(text = category.name, style = MaterialTheme.typography.headlineSmall)
+                Text(text = item.category.name, style = MaterialTheme.typography.headlineSmall)
+                if (variation != null) {
+                    Text(
+                        text = variation.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = "Ziel: ${category.dailyTargetValue}${valueSuffix}",
+                    text = "Ziel: ${dailyTarget}${valueSuffix}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = "${category.targetValuePerSet}${targetValuePerSetSuffix}",
+                    text = "${targetPerSet}${targetValuePerSetSuffix}",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
 
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                val progress = if (category.dailyTargetValue > 0) {
-                    (item.valueToday.toFloat() / category.dailyTargetValue.toFloat()).coerceIn(0f, 1f)
+                val progressValue = if (dailyTarget > 0) {
+                    (item.valueToday.toFloat() / dailyTarget.toFloat()).coerceIn(0f, 1f)
                 } else {
                     0f
                 }
 
                 CircularProgressIndicator(
-                    progress = progress,
+                    progress = progressValue,
                     modifier = Modifier.size(64.dp),
                     color = indicatorColor,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -636,7 +651,7 @@ fun DashboardItemView(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (category.activityType == ActivityType.TIME) {
+                if (item.category.activityType == ActivityType.TIME) {
                     IconButton(onClick = { onStartTimeSet(item) }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = "Start Timer Set")
                     }

@@ -53,6 +53,8 @@ import androidx.navigation.NavController
 import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
+import com.example.repcount.data.UserProgress // NEU
+import com.example.repcount.data.UserProgressDao // NEU
 import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -73,6 +75,7 @@ import javax.inject.Inject
 class DetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val exerciseCategoryDao: ExerciseCategoryDao,
+    private val userProgressDao: UserProgressDao, // NEU
     private val workoutSetDao: WorkoutSetDao
 ) : ViewModel() {
 
@@ -94,34 +97,46 @@ class DetailViewModel @Inject constructor(
             endTime = getEndOfDay(selectedDate)
         )
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // NEU: Progress Flow
+    val progress: StateFlow<UserProgress?> =
+        userProgressDao.getProgressForCategory(categoryId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     // --- ENDE DER ÄNDERUNG ---
 
-    fun updateCategory(
+    fun updateCategoryAndProgress(
         name: String, 
         dailyTarget: String, 
         valuePerSet: String, 
         weight: String?, 
-        repetitionRate: String // NEU
+        repetitionRate: String
     ) {
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
+            val currentProgress = progress.value
             
             // NEU: Rate parsen (Fallback auf alte Rate, wenn ungültig)
             val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays
             
             val updatedCategory = currentCategory.copy(
                 name = name,
-                dailyTargetValue = dailyTarget.toIntOrNull() ?: currentCategory.dailyTargetValue,
-                targetValuePerSet = valuePerSet.toIntOrNull() ?: currentCategory.targetValuePerSet,
-                targetWeight = if (currentCategory.activityType == ActivityType.WEIGHTED) {
-                    weight?.toFloatOrNull() ?: currentCategory.targetWeight
-                } else {
-                    null
-                },
                 repetitionRateInDays = if (rate < 0) currentCategory.repetitionRateInDays else rate
-                // scheduleAnchorDate und deactivationDate bleiben beim Bearbeiten unberührt
             )
             exerciseCategoryDao.update(updatedCategory)
+
+            // NEU: Progress updaten
+            if (currentProgress != null) {
+                val updatedProgress = currentProgress.copy(
+                    dailyGoal = dailyTarget.toIntOrNull() ?: currentProgress.dailyGoal,
+                    repsPerSet = valuePerSet.toIntOrNull() ?: currentProgress.repsPerSet,
+                    targetWeight = if (currentCategory.activityType == ActivityType.WEIGHTED) {
+                        weight?.toFloatOrNull() ?: currentProgress.targetWeight
+                    } else {
+                        null
+                    }
+                )
+                userProgressDao.update(updatedProgress)
+            }
         }
     }
 
@@ -169,6 +184,7 @@ fun DetailScreen(
 ) {
     val category by viewModel.category.collectAsState()
     val sets by viewModel.workoutSets.collectAsState()
+    val progress by viewModel.progress.collectAsState() // NEU
 
     // --- START DER ÄNDERUNG ---
     // Hole das Datum vom ViewModel (dort wurde es bereits geparst)
@@ -188,9 +204,10 @@ fun DetailScreen(
     if (showEditCategoryDialog && categoryValue != null) {
         EditActivityDialog(
             category = categoryValue,
+            progress = progress, // NEU
             onDismiss = { showEditCategoryDialog = false },
-            onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate -> // NEU
-                viewModel.updateCategory(name, dailyTarget, valuePerSet, weight, repetitionRate) // NEU
+            onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate ->
+                viewModel.updateCategoryAndProgress(name, dailyTarget, valuePerSet, weight, repetitionRate) // NEU
                 showEditCategoryDialog = false
             }
         )
@@ -282,16 +299,16 @@ fun DetailScreen(
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Tagesziel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${categoryValue.dailyTargetValue}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("${progress?.dailyGoal ?: 0}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) // NEU: aus Progress
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                  Text("Pro Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                 Text("${categoryValue.targetValuePerSet}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                 Text("${progress?.repsPerSet ?: 0}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) // NEU: aus Progress
                             }
-                            if(categoryValue.activityType == ActivityType.WEIGHTED && categoryValue.targetWeight != null) {
+                            if(categoryValue.activityType == ActivityType.WEIGHTED && progress?.targetWeight != null) {
                                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                      Text("Zielgewicht", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                     Text("${categoryValue.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                     Text("${progress?.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                  }
                             }
                         }

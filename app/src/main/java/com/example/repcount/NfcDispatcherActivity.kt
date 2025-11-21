@@ -20,6 +20,7 @@ import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
+import com.example.repcount.data.UserProgressDao
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
@@ -36,6 +37,9 @@ class NfcDispatcherActivity : ComponentActivity() {
 
     @Inject
     lateinit var workoutSetDao: WorkoutSetDao
+
+    @Inject
+    lateinit var userProgressDao: UserProgressDao
 
     private val NOTIFICATION_ID = 1
 
@@ -67,17 +71,26 @@ class NfcDispatcherActivity : ComponentActivity() {
                 when (action) {
                     "addset" -> { 
                         Log.d("NfcDispatcherActivity", "Aktion 'addset' für Kategorie: ${category.name}")
-                        val newSet = WorkoutSet(
-                            categoryId = category.id,
-                            valueCompleted = category.targetValuePerSet,
-                            weightUsed = if (category.activityType == ActivityType.WEIGHTED) category.targetWeight else null,
-                            timestamp = System.currentTimeMillis()
-                        )
-                        workoutSetDao.insert(newSet)
-                        Log.d("NfcDispatcherActivity", "WorkoutSet eingefügt.")
-                        withContext(Dispatchers.Main) {
-                            vibrate(this@NfcDispatcherActivity)
-                            showNotification(this@NfcDispatcherActivity, category, newSet)
+                        val progress = userProgressDao.getProgressForCategorySync(category.id)
+                        
+                        if (progress != null && progress.currentVariationId != null) {
+                            val newSet = WorkoutSet(
+                                variationId = progress.currentVariationId,
+                                valueCompleted = progress.repsPerSet,
+                                weightUsed = if (category.activityType == ActivityType.WEIGHTED) progress.targetWeight else null,
+                                timestamp = System.currentTimeMillis()
+                            )
+                            workoutSetDao.insert(newSet)
+                            Log.d("NfcDispatcherActivity", "WorkoutSet eingefügt.")
+                            withContext(Dispatchers.Main) {
+                                vibrate(this@NfcDispatcherActivity)
+                                showNotification(this@NfcDispatcherActivity, category, newSet)
+                            }
+                        } else {
+                            Log.w("NfcDispatcherActivity", "Kein Fortschritt oder Variation für Kategorie ${category.name} gefunden.")
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(this@NfcDispatcherActivity, "Keine aktive Variation gefunden.", Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                     "starttimer" -> { 
