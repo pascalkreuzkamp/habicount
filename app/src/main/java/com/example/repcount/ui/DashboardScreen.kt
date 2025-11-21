@@ -57,7 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.CardDefaults
 import androidx.navigation.NavController
 import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
@@ -181,7 +183,7 @@ fun DashboardScreen(
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
-                    modifier = Modifier.padding(bottom = 16.dp) // Hier das Padding hinzufügen
+                    modifier = Modifier.padding(bottom = 80.dp) // Moved up to avoid overlap with Weekly Progress
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Add Activity")
                 }
@@ -200,32 +202,32 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
 
-                    // NEU: Bereich für allgemeine Aktivitäten
+                    // NEU: Bereich für allgemeine Aktivitäten (Horizontal Scrollbar)
                     item {
-                        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) { // Padding angepasst
-                            FlowRow( // ExperimentalLayoutApi benötigt
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp), // Abstand zwischen Chips
-                            ) {
-                                generalTypes.forEach { activity ->
-                                    val isSelected = toggledTypes.contains(activity.id)
-                                    FilterChip( // Oder InputChip, je nach gewünschtem Stil
-                                        selected = isSelected,
-                                        onClick = { viewModel.onGeneralActivityToggled(activity.id, !isSelected) },
-                                        label = { Text(activity.name) },
-                                        modifier = Modifier
-                                            .padding(bottom = 8.dp) // Abstand nach unten für nächste Reihe
-                                            .pointerInput(Unit) { // Langdruck zum Löschen
-                                                detectTapGestures(onLongPress = {
-                                                    showDeleteGeneralActivityDialog = activity
-                                                })
-                                            }
-                                    )
-                                }
-                                // "Hinzufügen"-Button
-                                IconButton(
-                                    onClick = { showAddGeneralActivityDialog = true },
-                                    modifier = Modifier.padding(bottom = 8.dp) // Vertikal ausrichten
+                        androidx.compose.foundation.lazy.LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(generalTypes) { activity -> // Verwende items(list)
+                                val isSelected = toggledTypes.contains(activity.id)
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { viewModel.onGeneralActivityToggled(activity.id, !isSelected) },
+                                    label = { Text(activity.name) },
+                                    modifier = Modifier.pointerInput(Unit) {
+                                        detectTapGestures(onLongPress = {
+                                            showDeleteGeneralActivityDialog = activity
+                                        })
+                                    }
+                                )
+                            }
+                            // "Hinzufügen"-Button am Ende
+                            item {
+                                androidx.compose.material3.FilledTonalIconButton(
+                                    onClick = { showAddGeneralActivityDialog = true }
                                 ) {
                                     Icon(
                                         Icons.Default.Add,
@@ -608,40 +610,49 @@ fun DashboardItemView(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp) // Increased padding
             .defaultMinSize(minHeight = 100.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClickItem() },
                     onLongPress = { onLongClick(item) }
                 )
-            }
+            },
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), // Increased elevation
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(text = item.category.name, style = MaterialTheme.typography.headlineSmall)
+            Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                Text(
+                    text = item.category.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
                 if (variation != null) {
                     Text(
                         text = variation.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Ziel: ${dailyTarget}${valueSuffix}",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "${targetPerSet}${targetValuePerSetSuffix}",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(end = 16.dp)) {
                 val progressValue = if (dailyTarget > 0) {
                     (item.valueToday.toFloat() / dailyTarget.toFloat()).coerceIn(0f, 1f)
                 } else {
@@ -649,15 +660,17 @@ fun DashboardItemView(
                 }
 
                 CircularProgressIndicator(
-                    progress = progressValue,
+                    progress = { progressValue },
                     modifier = Modifier.size(64.dp),
                     color = indicatorColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeWidth = 6.dp
                 )
                 Text(
-                    text = "${item.valueToday}${valueSuffix.trim()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (goalReached) indicatorColor else LocalContentColor.current
+                    text = "${item.valueToday}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (goalReached) indicatorColor else MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -665,58 +678,80 @@ fun DashboardItemView(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (item.category.activityType == ActivityType.TIME) {
-                    IconButton(onClick = { onStartTimeSet(item) }) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Start Timer Set")
+                    androidx.compose.material3.FilledTonalIconButton(
+                        onClick = { onStartTimeSet(item) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Start Timer")
                     }
-
-                    IconButton(onClick = { onAddSet(item) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Set")
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    IconButton(onClick = { onAddSet(item) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Set")
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { onAddSet(item) },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Set")
                 }
             }
         }
     }
 }
 
-// NEU: Composable für den Wochenfortschrittsbalken
 @Composable
 fun WeeklyProgressBar(
     currentDays: Int,
     goalDays: Int,
-    modifier: Modifier = Modifier // Modifier übergeben
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier // Modifier anwenden
+    Card(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp) // Padding für links/rechts
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
-        Text(
-            "Weekly goal: $currentDays / $goalDays active days",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(bottom = 4.dp) // Kleiner Abstand zum Balken
-        )
-        val progress = if (goalDays > 0) { // Division durch Null verhindern
-            (currentDays.toFloat() / goalDays.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-        val isGoalMet = currentDays >= goalDays
-        val barColor = if (isGoalMet) Color(0xFF4CAF50) /* Grün */ else MaterialTheme.colorScheme.primary
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Wochenziel",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "$currentDays / $goalDays Tage",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            val progress = if (goalDays > 0) {
+                (currentDays.toFloat() / goalDays.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val isGoalMet = currentDays >= goalDays
+            val barColor = if (isGoalMet) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
 
-        LinearProgressIndicator(
-            progress = { progress }, // Verwende die lambda-Version für neuere Compose-Versionen
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp)), // Runde Ecken
-            color = barColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp)),
+                color = barColor,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+            )
+        }
     }
 }

@@ -146,16 +146,43 @@ fun StatCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(), // Ensure column takes full width for centering
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally // Center content horizontally
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(text = title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Icon with circular background
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -169,27 +196,40 @@ fun HeatmapGrid(heatmapData: Map<LocalDate, Int>) {
     // Determine max value for color scaling
     val maxVal = heatmapData.values.maxOrNull() ?: 1
 
-    LazyHorizontalGrid(
-        rows = GridCells.Fixed(7),
-        modifier = Modifier
-            .height(160.dp) // 7 * 20dp + spacing
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
     ) {
-        items(days) { date ->
-            val value = heatmapData[date] ?: 0
-            val intensity = if (value == 0) 0f else (value.toFloat() / maxVal).coerceIn(0.2f, 1f)
-            
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        if (value > 0) MaterialTheme.colorScheme.primary.copy(alpha = intensity)
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
-            )
+        // Calculate optimal cell size to fill width (approx 13 columns for 90 days / 7 rows)
+        // standard screen width ~360-400dp. 
+        // Let's try to make it fit nicely.
+        // Fixed size that is larger than 20.dp
+        val cellSize = 28.dp
+        val spacing = 4.dp
+        
+        LazyHorizontalGrid(
+            rows = GridCells.Fixed(7),
+            modifier = Modifier
+                .height(200.dp) // Increased height to accommodate larger cells (7 * (26+4) approx 210)
+                .fillMaxWidth(),
+            //horizontalArrangement = Arrangement.Center, // Center the grid
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing)
+        ) {
+            items(days) { date ->
+                val value = heatmapData[date] ?: 0
+                val intensity = if (value == 0) 0f else (value.toFloat() / maxVal).coerceIn(0.2f, 1f)
+                
+                Box(
+                    modifier = Modifier
+                        .size(cellSize) // Increased size
+                        .clip(RoundedCornerShape(6.dp)) // Slightly more rounded
+                        .background(
+                            if (value > 0) MaterialTheme.colorScheme.primary.copy(alpha = intensity)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                )
+            }
         }
     }
 }
