@@ -60,6 +60,9 @@ interface ExerciseVariationDao {
     suspend fun getVariationById(id: Int): ExerciseVariation?
 
     @Query("SELECT * FROM exercise_variations")
+    fun getAllVariations(): Flow<List<ExerciseVariation>>
+
+    @Query("SELECT * FROM exercise_variations")
     suspend fun getAllVariationsList(): List<ExerciseVariation>
 
     @Query("DELETE FROM exercise_variations")
@@ -137,6 +140,20 @@ interface WorkoutSetDao {
 
     @Query("SELECT SUM(valueCompleted) FROM workout_sets WHERE timestamp >= :startTime AND timestamp <= :endTime")
     fun getTotalRepsForWeek(startTime: Long, endTime: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM workout_sets WHERE timestamp >= :startTime AND timestamp < :endTime")
+    fun countSetsBetween(startTime: Long, endTime: Long): Flow<Int>
+
+    @Query("""
+        SELECT 
+            CAST(strftime('%s', date(timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) * 1000 as day,
+            COUNT(*) as count
+        FROM workout_sets
+        WHERE timestamp >= :startTime AND timestamp < :endTime
+        GROUP BY day
+        ORDER BY day ASC
+    """)
+    fun getDailySetCounts(startTime: Long, endTime: Long): Flow<List<DailySetCount>>
 
     @Query("SELECT * FROM workout_sets")
     fun getAllSets(): Flow<List<WorkoutSet>>

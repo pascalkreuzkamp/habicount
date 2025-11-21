@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -84,6 +87,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator // NEU
 import androidx.compose.foundation.shape.RoundedCornerShape // NEU
 import androidx.compose.ui.draw.clip // NEU
+import androidx.activity.compose.BackHandler // NEU
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.FitnessCenter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) // Added ExperimentalLayoutApi
 @Composable
@@ -110,164 +116,159 @@ fun DashboardScreen(
     val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
     val timerTarget by viewModel.timerTargetSeconds.collectAsState()
 
-    val pageCount = Int.MAX_VALUE
-    val initialPage = pageCount / 2
-    val pagerState = rememberPagerState(
-        initialPage = initialPage,
-        pageCount = { pageCount }
-    )
+    // General Stats
+    val weeklySetsCount by viewModel.weeklySetsCount.collectAsState()
+    val weeklySetCounts by viewModel.weeklySetCounts.collectAsState()
+    val globalHeatmapData by viewModel.globalHeatmapData.collectAsState()
+    val globalStreak by viewModel.globalStreak.collectAsState()
 
+    // Back Handler: If not today, go back to today
+    BackHandler(enabled = currentDate != LocalDate.now()) {
+        viewModel.setCurrentDate(LocalDate.now())
+    }
+
+    // Remove Pager related code
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
-            val date = LocalDate.now().plusDays((page - initialPage).toLong())
-            viewModel.setCurrentDate(date)
-        }
-    }
-
-    LaunchedEffect(currentDate) {
-        val targetPage = initialPage + ChronoUnit.DAYS.between(LocalDate.now(), currentDate).toInt()
-        if (targetPage != pagerState.currentPage) {
-            pagerState.animateScrollToPage(targetPage)
-        }
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            topBar = {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shadowElevation = 4.dp // Standard App-Bar-Schatten
-                ) {
-                    Column {
-                        // Obere Zeile: Titel und Einstellungen
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp) // Reduzierte Höhe
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Dashboard",
-                                style = MaterialTheme.typography.titleMedium // Etwas kleiner
-                            )
-                            IconButton(onClick = { navController.navigate("settings") }) {
-                                Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
-                            }
-                        }
-                        // Untere Zeile: Datumsnavigation
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp), // Reduzierte Höhe
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            IconButton(onClick = { viewModel.navigateToPreviousDay() }) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "Vorheriger Tag")
-                            }
-                            Text(
-                                text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
-                                style = MaterialTheme.typography.bodyLarge // Etwas kleiner
-                            )
-                            IconButton(onClick = { viewModel.navigateToNextDay() }) {
-                                Icon(Icons.Default.ArrowForward, contentDescription = "Nächster Tag")
-                            }
-                        }
-                    }
-                }
-            },
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
-                    modifier = Modifier.padding(bottom = 80.dp) // Moved up to avoid overlap with Weekly Progress
+                    modifier = Modifier.padding(bottom = 16.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Add Activity")
                 }
             },
             floatingActionButtonPosition = FabPosition.End
-
         ) { padding ->
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.padding(padding)
-            ) { page ->
-                // Hole das Datum für die *aktuelle* Seite im Pager
-                val pageDate = LocalDate.now().plusDays((page - initialPage).toLong()) // This seems unused now
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                // 1. Datum Navigation
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    IconButton(onClick = { viewModel.navigateToPreviousDay() }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Vorheriger Tag")
+                    }
+                    Text(
+                        text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = { viewModel.navigateToNextDay() }) {
+                        Icon(Icons.Default.ArrowForward, contentDescription = "Nächster Tag")
+                    }
+                }
 
-                    // NEU: Bereich für allgemeine Aktivitäten (Horizontal Scrollbar)
+                // 2. Große Aktivitäten (Fixed)
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(generalTypes) { activity ->
+                        val isSelected = toggledTypes.contains(activity.id)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { viewModel.onGeneralActivityToggled(activity.id, !isSelected) },
+                            label = { Text(activity.name) },
+                            modifier = Modifier.pointerInput(Unit) {
+                                detectTapGestures(onLongPress = {
+                                    showDeleteGeneralActivityDialog = activity
+                                })
+                            }
+                        )
+                    }
                     item {
-                        androidx.compose.foundation.lazy.LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        androidx.compose.material3.FilledTonalIconButton(
+                            onClick = { showAddGeneralActivityDialog = true }
                         ) {
-                            items(generalTypes) { activity -> // Verwende items(list)
-                                val isSelected = toggledTypes.contains(activity.id)
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { viewModel.onGeneralActivityToggled(activity.id, !isSelected) },
-                                    label = { Text(activity.name) },
-                                    modifier = Modifier.pointerInput(Unit) {
-                                        detectTapGestures(onLongPress = {
-                                            showDeleteGeneralActivityDialog = activity
-                                        })
-                                    }
-                                )
-                            }
-                            // "Hinzufügen"-Button am Ende
-                            item {
-                                androidx.compose.material3.FilledTonalIconButton(
-                                    onClick = { showAddGeneralActivityDialog = true }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Neue allgemeine Aktivität hinzufügen"
-                                    )
-                                }
-                            }
+                            Icon(Icons.Default.Add, contentDescription = "Neue allgemeine Aktivität hinzufügen")
                         }
-                    } // Ende item für General Activities
+                    }
+                }
 
+                // 3. Scrollable Content Area
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)
+                ) {
+                    // Trainingsaktivitäten
                     items(dashboardItems, key = { it.category.id }) { item ->
                         DashboardItemView(
                             item = item,
                             onAddSet = viewModel::addWorkoutSet,
                             onStartTimeSet = { dashboardItem -> viewModel.startTimerFlow(dashboardItem.category) },
                             onClickItem = {
-                                // --- START DER ÄNDERZUNG ---
-                                val dateString = currentDate.toString() // Hole das aktuelle Datum als String
+                                val dateString = currentDate.toString()
                                 navController.navigate("detail/${item.category.id}/$dateString")
-                                // --- ENDE DER ÄNDERZUNG ---
                             },
                             onLongClick = { dashboardItem ->
                                 showDeactivateActivityDialog = dashboardItem.category
-                                // Das Datum für die Deaktivierung ist das Datum der Seite, auf der lang gedrückt wurde
-                                // Dieses Datum wird im Dialog-Callback verwendet.
                             }
                         )
                     }
-                    // Removed the first Spacer here as it seemed redundant before the next item
 
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
 
+                    // Wochenziel
+                    item {
+                        val (currentDays, goalDays) = weeklyProgress
+                        WeeklyProgressBar(
+                            currentDays = currentDays,
+                            goalDays = goalDays
+                        )
+                    }
 
-                    // Spacer am Ende für FAB Platz
-                    item { Spacer(modifier = Modifier.height(100.dp)) }
-                } // End LazyColumn
-            } // End HorizontalPager
-        } // End Scaffold Content Padding
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
 
-        // --- Dialogs outside Scaffold content but inside Box ---
+                    // Statistiken aller Aktivitäten
+                    item {
+                        GeneralStatsCard(
+                            weeklySetsCount = weeklySetsCount,
+                            weeklySetCounts = weeklySetCounts,
+                            globalHeatmapData = globalHeatmapData,
+                            globalStreak = globalStreak,
+                            currentDate = currentDate,
+                            onDateClick = { date -> viewModel.setCurrentDate(date) }
+                        )
+                    }
 
+                    item { Spacer(modifier = Modifier.height(32.dp)) }
+
+                    // Einstellungen Button
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Button(
+                                onClick = { navController.navigate("settings") },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                            ) {
+                                Icon(Icons.Default.Settings, contentDescription = null)
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text("Einstellungen")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Dialogs ---
         if (showAddDialog) {
             AddActivityDialog(
                 onDismiss = { showAddDialog = false },
@@ -279,41 +280,37 @@ fun DashboardScreen(
         }
 
         if (showDeactivateActivityDialog != null) {
-            DeactivateActivityConfirmationDialog( // Umbenannt
+            DeactivateActivityConfirmationDialog(
                 category = showDeactivateActivityDialog!!,
                 onDismiss = { showDeactivateActivityDialog = null },
                 onConfirm = {
-                    // NEU: Übergebe das aktuelle Datum aus dem ViewModel
                     viewModel.deactivateActivityFromDate(showDeactivateActivityDialog!!, currentDate)
                     showDeactivateActivityDialog = null
                 }
             )
         }
 
-        // NEU: Dialog zum Hinzufügen aufrufen
         if (showAddGeneralActivityDialog) {
             AddGeneralActivityDialog(
                 onDismiss = { showAddGeneralActivityDialog = false },
                 onConfirm = { name ->
                     viewModel.addGeneralActivity(name)
-                    showAddGeneralActivityDialog = false // Schließe nach Bestätigung
+                    showAddGeneralActivityDialog = false
                 }
             )
         }
 
-        // NEU: Dialog zum Löschen aufrufen
         if (showDeleteGeneralActivityDialog != null) {
             DeleteGeneralActivityDialog(
                 activityType = showDeleteGeneralActivityDialog!!,
                 onDismiss = { showDeleteGeneralActivityDialog = null },
                 onConfirm = {
                     viewModel.deleteGeneralActivity(showDeleteGeneralActivityDialog!!)
-                    showDeleteGeneralActivityDialog = null // Schließe nach Bestätigung
+                    showDeleteGeneralActivityDialog = null
                 }
             )
         }
 
-        // NEU: Daily Readiness Dialog
         val showReadinessDialog by viewModel.showReadinessDialog.collectAsState()
         if (showReadinessDialog) {
             DailyReadinessDialog(
@@ -326,19 +323,6 @@ fun DashboardScreen(
             )
         }
 
-        // NEU: Wochenfortschrittsbalken hinzufügen
-        val (currentDays, goalDays) = weeklyProgress
-        WeeklyProgressBar(
-            currentDays = currentDays,
-            goalDays = goalDays,
-            modifier = Modifier
-                .align(Alignment.BottomCenter) // Am unteren Rand ausrichten
-                .padding(bottom = 8.dp) // Abstand zum unteren Rand (über BottomNavBar/FAB)
-                .padding(horizontal = 4.dp) // Optional: Zusätzlicher horizontaler Abstand
-        )
-
-
-        // TimerOverlay bleibt ganz oben/hinten
         TimerOverlay(
             timerState = timerState,
             countdownRemainingSeconds = countdownRemaining,
@@ -751,6 +735,79 @@ fun WeeklyProgressBar(
                     .clip(RoundedCornerShape(6.dp)),
                 color = barColor,
                 trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+            )
+        }
+    }
+}
+
+@Composable
+fun GeneralStatsCard(
+    weeklySetsCount: Int,
+    weeklySetCounts: List<com.example.repcount.data.DailySetCount>,
+    globalHeatmapData: Map<LocalDate, Int>,
+    globalStreak: Int,
+    currentDate: LocalDate,
+    onDateClick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Statistiken",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 1. Streak & Total Sets Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatCard(
+                    title = "Streak",
+                    value = "$globalStreak Tage",
+                    icon = androidx.compose.material.icons.Icons.Filled.Whatshot,
+                    modifier = Modifier.weight(1f)
+                )
+                StatCard(
+                    title = "Sätze (Woche)",
+                    value = "$weeklySetsCount",
+                    icon = androidx.compose.material.icons.Icons.Filled.FitnessCenter,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 2. Weekly Bar Chart (Wochenverlauf)
+            Text(
+                text = "Wochenverlauf",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            WeeklyBarChart(weeklySetCounts = weeklySetCounts)
+
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 3. Heatmap
+            Text(
+                text = "Aktivität (letzte 11 Wochen)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            HeatmapGrid(
+                heatmapData = globalHeatmapData,
+                selectedDate = currentDate,
+                onDateClick = onDateClick
             )
         }
     }

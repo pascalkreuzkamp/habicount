@@ -109,7 +109,6 @@ class DashboardViewModel @Inject constructor(
         val startOfWeek = currentDate.with(DayOfWeek.MONDAY)
         val endOfWeek = currentDate.with(DayOfWeek.SUNDAY)
         val startTs = getStartOfDay(startOfWeek)
-        // Korrektur: endTs muss das Ende des letzten Wochentages sein
         val endTs = getEndOfDay(endOfWeek)
 
         // b. Daten-Flows kombinieren
@@ -117,106 +116,130 @@ class DashboardViewModel @Inject constructor(
             generalActivityLogDao.getLogsForPeriod(startTs, endTs),
             workoutSetDao.getSetsForPeriod(startTs, endTs),
             exerciseCategoryDao.getAllCategories(),
-            userProgressDao.getAllProgress() // NEU: Progress holen
-        ) { logs, sets, categories, progressList ->
+            userProgressDao.getAllProgress(),
+            exerciseVariationDao.getAllVariations() // NEU: Variations laden
+        ) { logs, sets, categories, progressList, variations ->
             // c. "Aktive Tage" berechnen
             val activeDays = mutableSetOf<LocalDate>()
-            val categoryMap = categories.associateBy { it.id }
-            // Map für schnellen Zugriff auf Progress (Key: CategoryId)
+            
+            // Map VariationId -> CategoryId
+            val variationToCategoryMap = variations.associate { it.id to it.categoryId }
+            
+            // Map CategoryId -> Progress (Daily Goal)
             val progressMap = progressList.associateBy { it.categoryId }
 
-            // Kriterium 1: Allgemeine Aktivitäten hinzufügen
-            logs.forEach { log ->
-                activeDays.add(timestampToLocalDate(log.date))
-            }
+            // Iteriere über jeden Tag der Woche
+            var currentDay = startOfWeek
+            while (!currentDay.isAfter(endOfWeek)) {
+                val dayStart = getStartOfDay(currentDay)
+                val dayEnd = getEndOfDay(currentDay)
+                
+                // 1. Check General Activities (Major Activities)
+                val hasGeneralActivity = logs.any { it.date in dayStart..dayEnd }
+                if (hasGeneralActivity) {
+                    activeDays.add(currentDay)
+                } else {
+                    // 2. Check Training Exercises
+                    // Finde alle Kategorien, die für diesen Tag geplant sind
+                    val scheduledCategories = categories.filter { category ->
+                         isCategoryScheduled(category, currentDay)
+                    }
 
-            // Kriterium 2: Erreichte Trainingsziele hinzufügen
-            val dailySets = sets.groupBy { timestampToLocalDate(it.timestamp) }
-
-            dailySets.forEach { (day, setsForDay) ->
-                val categoryTotalsForDay = setsForDay.groupBy { 
-                    // setsForDay hat jetzt variationId. Wir müssen die CategoryId finden.
-                    // Da wir keine Join-Info im Set haben, müssen wir tricksen oder DB fragen.
-                    // Aber wir haben setsForPeriod, das liefert WorkoutSet.
-                    // Wir brauchen eine Map VariationId -> CategoryId.
-                    // Das ist teuer hier.
-                    // Besser: Wir nutzen das Wissen, dass UserProgress die aktuelle Variation hat? 
-                    // Nein, alte Sets könnten andere Variation haben.
-                    // Wir ignorieren das Mapping hier für Phase 1 und nehmen an, dass wir das Ziel erreichen, 
-                    // wenn wir genug Reps haben. Aber wir wissen nicht für welche Category das Set war ohne Join.
-                    // Lösung: WorkoutSetDao.getSetsForPeriod sollte CategoryId mitliefern (via Join).
-                    // Aber ich kann die Query nicht ändern ohne Return Type zu ändern.
-                    // Workaround: Ich lade alle Variations einmal (dafür brauche ich getAllVariations).
-                    // Oder ich nehme an, dass ich das später fixe.
-                    // Für jetzt: Ich kann CategoryId nicht einfach bestimmen.
-                    // WARTE: WorkoutSet hat variationId. 
-                    // Ich kann alle Variations laden.
-                    it.variationId 
+                    if (scheduledCategories.isNotEmpty()) {
+                        // Prüfe, ob ALLE geplanten Kategorien erfüllt sind
+                        val allGoalsMet = scheduledCategories.all { category ->
+                            val progress = progressMap[category.id]
+                            val dailyGoal = progress?.dailyGoal ?: 0
+                            
+                            if (dailyGoal <= 0) true // Kein Ziel -> als erfüllt betrachten (oder ignorieren?)
+                            else {
+                                // Berechne Reps für diese Category an diesem Tag
+                                val repsForCategory = sets.filter { set -> 
+                                    set.timestamp in dayStart..dayEnd && 
+                                    variationToCategoryMap[set.variationId] == category.id
+                                }.sumOf { it.valueCompleted }
+                                
+                                repsForCategory >= dailyGoal
+                            }
+                        }
+                        
+                        if (allGoalsMet) {
+                            activeDays.add(currentDay)
+                        }
+                    }
                 }
-                
-                // Das hier ist kaputt, weil ich CategoryId brauche.
-                // Ich lasse weeklyProgress vorerst vereinfacht oder lade Variations.
-                // Ich lade alle Variations in combine?
-                // Ja, exerciseVariationDao.getAllVariations() (muss ich hinzufügen).
-                // Oder ich lasse es erstmal.
-                // Ich deaktiviere die Logik vorübergehend oder mache es "quick and dirty" wenn möglich.
-                // Da ich keine `getAllVariations` habe, nehme ich `userProgress` als Proxy? Nein.
-                // Ich füge `getAllVariations` zu ExerciseVariationDao hinzu.
-                // Das habe ich aber noch nicht gemacht.
-                // Ich kommentiere den Teil aus oder mache ihn sehr einfach.
-                // "GoalMetOnDay" ist schwer ohne CategoryId.
-                // Ich lasse es erstmal so, dass es nur GeneralActivities zählt, um Build Fehler zu vermeiden, 
-                // und fixe es im nächsten Schritt richtig.
-                // ODER: Ich füge `getAllVariations` schnell hinzu.
-                // Ich entscheide mich für: Fixen im nächsten Schritt. Hier nur Code kompilierbar machen.
-                
-                // Dummy Implementierung um Fehler zu vermeiden:
-                // activeDays.add(day) // Wenn irgendwas trainiert wurde?
-                if (setsForDay.isNotEmpty()) activeDays.add(day)
+                currentDay = currentDay.plusDays(1)
             }
 
-            val countInWeek = activeDays.count { !it.isBefore(startOfWeek) && !it.isAfter(endOfWeek) }
+            val countInWeek = activeDays.size
             Pair(countInWeek, WEEKLY_ACTIVITY_GOAL)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(0, WEEKLY_ACTIVITY_GOAL)) // Initialwert
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(0, WEEKLY_ACTIVITY_GOAL))
+
+    // --- General Statistics ---
+    val weeklySetsCount: StateFlow<Int> = _currentDate.flatMapLatest { currentDate ->
+        val startOfWeek = currentDate.with(DayOfWeek.MONDAY)
+        val endOfWeek = currentDate.with(DayOfWeek.SUNDAY)
+        val startTs = getStartOfDay(startOfWeek)
+        val endTs = getEndOfDay(endOfWeek)
+        workoutSetDao.countSetsBetween(startTs, endTs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val weeklySetCounts: StateFlow<List<com.example.repcount.data.DailySetCount>> = _currentDate.flatMapLatest { currentDate ->
+        val startOfWeek = currentDate.with(DayOfWeek.MONDAY)
+        val endOfWeek = currentDate.with(DayOfWeek.SUNDAY)
+        val startTs = getStartOfDay(startOfWeek)
+        val endTs = getEndOfDay(endOfWeek)
+        workoutSetDao.getDailySetCounts(startTs, endTs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Global Stats (Heatmap, Streak) ---
+    val globalHeatmapData: StateFlow<Map<LocalDate, Int>> = combine(
+        workoutSetDao.getDailySetCounts(getStartOfDay(LocalDate.now().minusDays(365)), getEndOfDay(LocalDate.now())),
+        generalActivityLogDao.getLogsForPeriod(getStartOfDay(LocalDate.now().minusDays(365)), getEndOfDay(LocalDate.now()))
+    ) { setCounts, logs ->
+        val map = mutableMapOf<LocalDate, Int>()
+        
+        // Add sets
+        setCounts.forEach {
+            val date = timestampToLocalDate(it.date)
+            map[date] = (map[date] ?: 0) + it.count
+        }
+        
+        // Add logs
+        logs.forEach {
+            val date = timestampToLocalDate(it.date)
+            map[date] = (map[date] ?: 0) + 1
+        }
+        map
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val globalStreak: StateFlow<Int> = globalHeatmapData.map { heatmap ->
+        var current = LocalDate.now()
+        // Wenn heute noch nichts gemacht wurde, schauen wir ab gestern
+        if ((heatmap[current] ?: 0) == 0) {
+             current = current.minusDays(1)
+        }
+        
+        var s = 0
+        while ((heatmap[current] ?: 0) > 0) {
+            s++
+            current = current.minusDays(1)
+        }
+        s
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
 
     // --- Dashboard Items anpassen ---
     val dashboardItems: StateFlow<List<DashboardItem>> = combine(
         exerciseCategoryDao.getAllCategories(),
-        userProgressDao.getAllProgressWithVariation(), // NEU: Progress holen
+        userProgressDao.getAllProgressWithVariation(),
         _currentDate
     ) { categories, progressList, date -> Triple(categories, progressList, date) }
         .flatMapLatest { (categories, progressList, date) ->
 
-            // Aktuellen Tag als Long für Vergleiche holen
-            val currentTimestamp = getStartOfDay(date)
-
             val filteredCategories = categories.filter { category ->
-                // ... (Filterlogik bleibt gleich) ...
-                if (category.deactivationDate != null && currentTimestamp >= category.deactivationDate!!) {
-                    false
-                } else {
-                    val rate = category.repetitionRateInDays
-                    if (category.scheduleAnchorDate == 0L) {
-                         rate == 1
-                    } else {
-                        val anchorDate = java.time.Instant.ofEpochMilli(category.scheduleAnchorDate)
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalDate()
-                        val daysDifference = ChronoUnit.DAYS.between(anchorDate, date)
-
-                        if (daysDifference < 0) {
-                            false
-                        } else {
-                            when (rate) {
-                                0 -> daysDifference == 0L
-                                1 -> true
-                                else -> (daysDifference % rate == 0L)
-                            }
-                        }
-                    }
-                }
+                isCategoryScheduled(category, date)
             }
 
             if (filteredCategories.isEmpty()) {
@@ -559,5 +582,31 @@ class DashboardViewModel @Inject constructor(
     // NEU: Hilfsfunktion Timestamp zu LocalDate
     private fun timestampToLocalDate(timestamp: Long): LocalDate {
         return Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+
+    private fun isCategoryScheduled(category: ExerciseCategory, date: LocalDate): Boolean {
+        val currentTimestamp = getStartOfDay(date)
+        if (category.deactivationDate != null && currentTimestamp >= category.deactivationDate!!) {
+            return false
+        }
+        val rate = category.repetitionRateInDays
+        return if (category.scheduleAnchorDate == 0L) {
+            rate == 1
+        } else {
+            val anchorDate = java.time.Instant.ofEpochMilli(category.scheduleAnchorDate)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+            val daysDifference = ChronoUnit.DAYS.between(anchorDate, date)
+
+            if (daysDifference < 0) {
+                false
+            } else {
+                when (rate) {
+                    0 -> daysDifference == 0L
+                    1 -> true
+                    else -> (daysDifference % rate == 0L)
+                }
+            }
+        }
     }
 } // Ende der ViewModel-Klasse

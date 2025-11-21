@@ -17,48 +17,32 @@ import com.example.repcount.ui.SettingsScreen
 @Composable
 fun AppNavigation(dashboardViewModel: DashboardViewModel) {
     val navController = rememberNavController()
-    Scaffold(
-        bottomBar = { BottomNavBar(navController = navController) }
-    ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = "dashboard",
-            modifier = Modifier.padding(padding)
-        ) {
-            composable("dashboard") {
-                DashboardScreen(
-                    viewModel = dashboardViewModel,
-                    navController = navController
-                )
-            }
-            composable("statistics") {
-                StatisticsScreen(navController = navController)
-            }
-            composable(
-                route = "detail/{categoryId}/{date}", // Geändert
-                arguments = listOf(
-                    navArgument("categoryId") { type = NavType.IntType },
-                    navArgument("date") { type = NavType.StringType } // Hinzugefügt
-                )
-            ) { backStackEntry ->
-                DetailScreen(
-                    categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
-                    dateString = backStackEntry.arguments?.getString("date"), // Hinzugefügt
-                    navController = navController
-                )
-            }
-            composable(
-                route = "activity_stats/{categoryId}",
-                arguments = listOf(navArgument("categoryId") { type = NavType.IntType })
-            ) { backStackEntry ->
-                 ActivityStatsScreen(
-                     categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
-                     navController = navController
-                 )
-            }
-            composable("settings") {
-                SettingsScreen(navController = navController)
-            }
+    
+    NavHost(
+        navController = navController,
+        startDestination = "dashboard"
+    ) {
+        composable("dashboard") {
+            DashboardScreen(
+                viewModel = dashboardViewModel,
+                navController = navController
+            )
+        }
+        composable(
+            route = "detail/{categoryId}/{date}",
+            arguments = listOf(
+                navArgument("categoryId") { type = NavType.IntType },
+                navArgument("date") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            DetailScreen(
+                categoryId = backStackEntry.arguments?.getInt("categoryId") ?: 0,
+                dateString = backStackEntry.arguments?.getString("date"),
+                navController = navController
+            )
+        }
+        composable("settings") {
+            SettingsScreen(navController = navController)
         }
     }
 }

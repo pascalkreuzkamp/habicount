@@ -61,6 +61,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -70,18 +71,41 @@ import java.time.format.DateTimeFormatter // HINZUGEFÜGT
 import java.time.format.FormatStyle // HINZUGEFÜGT
 import java.util.Locale
 import javax.inject.Inject
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis
+import com.patrykandpatrick.vico.compose.axis.vertical.rememberStartAxis
+import com.patrykandpatrick.vico.compose.chart.Chart
+import com.patrykandpatrick.vico.compose.chart.column.columnChart
+import com.patrykandpatrick.vico.core.axis.AxisPosition
+import com.patrykandpatrick.vico.core.axis.formatter.AxisValueFormatter
+import com.patrykandpatrick.vico.core.entry.entryModelOf
+import com.patrykandpatrick.vico.core.entry.entryOf
+import java.time.temporal.ChronoUnit
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val exerciseCategoryDao: ExerciseCategoryDao,
-    private val userProgressDao: UserProgressDao, // NEU
-    private val workoutSetDao: WorkoutSetDao
+    private val userProgressDao: UserProgressDao,
+    private val workoutSetDao: WorkoutSetDao,
+    private val repository: com.example.repcount.data.repository.WorkoutRepository // NEU
 ) : ViewModel() {
 
     val categoryId: Int = savedStateHandle.get<Int>("categoryId") ?: 0
 
-    // --- START DER ÄNDERUNG ---
     private val dateString: String = savedStateHandle.get<String>("date") ?: LocalDate.now().toString()
     val selectedDate: LocalDate = LocalDate.parse(dateString)
 
@@ -98,11 +122,49 @@ class DetailViewModel @Inject constructor(
         )
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // NEU: Progress Flow
     val progress: StateFlow<UserProgress?> =
         userProgressDao.getProgressForCategory(categoryId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    // --- ENDE DER ÄNDERUNG ---
+
+    // --- Stats Logic ---
+    val heatmapData: StateFlow<Map<LocalDate, Int>> = repository.getDailyVolumeForCategory(categoryId)
+        .map { volumes ->
+            volumes.associate { daily ->
+                java.time.Instant.ofEpochMilli(daily.date).atZone(ZoneId.systemDefault()).toLocalDate() to daily.volume.toInt()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val totalVolume: StateFlow<Int> = heatmapData.map { data ->
+        data.values.sum()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val maxWeight: StateFlow<Float> = repository.getMaxWeightForCategory(categoryId)
+        .map { it ?: 0f }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
+
+    val currentStreak: StateFlow<Int> = heatmapData.map { data ->
+        calculateStreak(data)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    private fun calculateStreak(data: Map<LocalDate, Int>): Int {
+        var streak = 0
+        var date = LocalDate.now()
+        if (data.containsKey(date)) {
+            streak++
+            date = date.minusDays(1)
+        } else if (data.containsKey(date.minusDays(1))) {
+             date = date.minusDays(1)
+        } else {
+            return 0
+        }
+
+        while (data.containsKey(date)) {
+            streak++
+            date = date.minusDays(1)
+        }
+        return streak
+    }
 
     fun updateCategoryAndProgress(
         name: String, 
@@ -115,7 +177,6 @@ class DetailViewModel @Inject constructor(
             val currentCategory = category.value ?: return@launch
             val currentProgress = progress.value
             
-            // NEU: Rate parsen (Fallback auf alte Rate, wenn ungültig)
             val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays
             
             val updatedCategory = currentCategory.copy(
@@ -124,7 +185,6 @@ class DetailViewModel @Inject constructor(
             )
             exerciseCategoryDao.update(updatedCategory)
 
-            // NEU: Progress updaten
             if (currentProgress != null) {
                 val updatedProgress = currentProgress.copy(
                     dailyGoal = dailyTarget.toIntOrNull() ?: currentProgress.dailyGoal,
@@ -164,7 +224,6 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    // --- HILFSFUNKTIONEN (Kopiert aus DashboardViewModel) ---
     private fun getStartOfDay(date: LocalDate): Long {
         return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
@@ -174,24 +233,29 @@ class DetailViewModel @Inject constructor(
     }
 }
 
+
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
     categoryId: Int,
-    dateString: String?, // HINZUGEFÜGT
+    dateString: String?,
     navController: NavController,
     viewModel: DetailViewModel = hiltViewModel()
 ) {
     val category by viewModel.category.collectAsState()
     val sets by viewModel.workoutSets.collectAsState()
-    val progress by viewModel.progress.collectAsState() // NEU
+    val progress by viewModel.progress.collectAsState()
 
-    // --- START DER ÄNDERUNG ---
-    // Hole das Datum vom ViewModel (dort wurde es bereits geparst)
+    // Stats
+    val heatmapData by viewModel.heatmapData.collectAsState()
+    val totalVolume by viewModel.totalVolume.collectAsState()
+    val maxWeight by viewModel.maxWeight.collectAsState()
+    val currentStreak by viewModel.currentStreak.collectAsState()
+
     val selectedDate = viewModel.selectedDate 
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val displayDate = if (selectedDate == LocalDate.now()) "Heute" else selectedDate.format(dateFormatter)
-    // --- ENDE DER ÄNDERUNG ---
 
     var showEditCategoryDialog by remember { mutableStateOf(false) }
     var showEditSetDialog by remember { mutableStateOf<WorkoutSet?>(null) }
@@ -204,22 +268,22 @@ fun DetailScreen(
     if (showEditCategoryDialog && categoryValue != null) {
         EditActivityDialog(
             category = categoryValue,
-            progress = progress, // NEU
+            progress = progress,
             onDismiss = { showEditCategoryDialog = false },
             onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate ->
-                viewModel.updateCategoryAndProgress(name, dailyTarget, valuePerSet, weight, repetitionRate) // NEU
+                viewModel.updateCategoryAndProgress(name, dailyTarget, valuePerSet, weight, repetitionRate)
                 showEditCategoryDialog = false
             }
         )
     }
 
-    if (showEditSetDialog != null && categoryValue != null) { // Stelle sicher, dass Kategorie nicht null ist
+    if (showEditSetDialog != null && categoryValue != null) {
         EditSetDialog(
             workoutSet = showEditSetDialog!!,
-            categoryType = categoryValue.activityType, // Typ übergeben
+            categoryType = categoryValue.activityType,
             onDismiss = { showEditSetDialog = null },
-            onConfirm = { newValue, newWeight -> // Parameter angepasst
-                viewModel.updateWorkoutSet(showEditSetDialog!!, newValue, newWeight) // Aufruf angepasst
+            onConfirm = { newValue, newWeight ->
+                viewModel.updateWorkoutSet(showEditSetDialog!!, newValue, newWeight)
                 showEditSetDialog = null
             }
         )
@@ -239,7 +303,6 @@ fun DetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                // Titel angepasst, um Datum einzuschließen (optional, aber hilfreich)
                 title = { Text(category?.name ?: "Details") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
@@ -248,88 +311,156 @@ fun DetailScreen(
                 }
             )
         }
-    ) {padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            if (categoryValue == null) { // categoryValue hier verwenden
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { showEditCategoryDialog = true },
-                                onLongPress = {
-                                    val nfcUri = "repcount://addset?id=${categoryValue.id}"
-                                    clipboardManager.setText(AnnotatedString(nfcUri))
-                                    Toast.makeText(
-                                        context,
-                                        "NFC Adresse kopiert:\n$nfcUri",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
+    ) { padding ->
+        if (categoryValue == null) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                // 1. Header Card
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { showEditCategoryDialog = true },
+                                    onLongPress = {
+                                        val nfcUri = "repcount://addset?id=${categoryValue.id}"
+                                        clipboardManager.setText(AnnotatedString(nfcUri))
+                                        Toast.makeText(
+                                            context,
+                                            "NFC Adresse kopiert:\n$nfcUri",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            },
+                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                    ) {
+                        Column( modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                categoryValue.name,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
                             )
-                        },
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
-                    Column( modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            categoryValue.name, // categoryValue verwenden
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceAround
-                        ) {
-                            val targetSuffix = when (categoryValue.activityType) {
-                                ActivityType.TIME -> " Sek." else -> " Wdh."
-                            }
-                            val setSuffix = when (categoryValue.activityType) {
-                                 ActivityType.TIME -> " Sek./Satz" else -> " Wdh./Satz"
-                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                val targetSuffix = when (categoryValue.activityType) {
+                                    ActivityType.TIME -> " Sek." else -> " Wdh."
+                                }
+                                val setSuffix = when (categoryValue.activityType) {
+                                     ActivityType.TIME -> " Sek./Satz" else -> " Wdh./Satz"
+                                }
 
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Tagesziel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${progress?.dailyGoal ?: 0}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) // NEU: aus Progress
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                 Text("Pro Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                 Text("${progress?.repsPerSet ?: 0}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) // NEU: aus Progress
-                            }
-                            if(categoryValue.activityType == ActivityType.WEIGHTED && progress?.targetWeight != null) {
-                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                     Text("Zielgewicht", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                     Text("${progress?.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                 }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Tagesziel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${progress?.dailyGoal ?: 0}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                     Text("Pro Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                     Text("${progress?.repsPerSet ?: 0}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                                if(categoryValue.activityType == ActivityType.WEIGHTED && progress?.targetWeight != null) {
+                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                         Text("Zielgewicht", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                         Text("${progress?.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                     }
+                                }
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                // 2. Stats Section
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(
+                            "Statistiken",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatCard(
+                                title = "Streak",
+                                value = "$currentStreak Tage",
+                                icon = Icons.Default.LocalFireDepartment,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatCard(
+                                title = "Max Gewicht",
+                                value = "${maxWeight.toInt()} kg",
+                                icon = Icons.Default.FitnessCenter,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        StatCard(
+                            title = "Gesamtvolumen",
+                            value = "$totalVolume ${if (categoryValue.activityType == ActivityType.TIME) "Sek." else "Wdh."}",
+                            icon = Icons.Default.Timeline,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                // --- START DER ÄNDERUNG ---
-                Text(
-                    "Protokollierte Sätze für $displayDate", // Text angepasst
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-                // --- ENDE DER ÄNDERUNG ---
-                Spacer(Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    items(sets, key = { it.id }) { workoutSet ->
+                        Text(
+                            "Aktivität (Letzte 3 Monate)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HeatmapGrid(
+                            heatmapData = heatmapData,
+                            selectedDate = try { LocalDate.parse(dateString) } catch (e: Exception) { LocalDate.now() },
+                            onDateClick = { date -> navController.navigate("detail/$categoryId/$date") }
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            "Verlauf",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (heatmapData.isNotEmpty()) {
+                            TrendChart(heatmapData = heatmapData)
+                        } else {
+                            Text("Keine Daten verfügbar", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+
+                // 3. Sets Title
+                item {
+                    Text(
+                        "Protokollierte Sätze für $displayDate",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+                
+                // 4. Sets List
+                items(sets, key = { it.id }) { workoutSet ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         WorkoutSetItem(
                             workoutSet = workoutSet,
                             categoryType = categoryValue.activityType,
@@ -342,6 +473,8 @@ fun DetailScreen(
         }
     }
 }
+
+
 
 @Composable
 fun DeleteConfirmationDialog(
