@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -253,8 +254,23 @@ fun TrendChart(heatmapData: Map<LocalDate, Int>) {
         }
     }
 
+    val primaryColor = MaterialTheme.colorScheme.primary
+    
     Chart(
-        chart = columnChart(),
+        chart = columnChart(
+            columns = listOf(
+                com.patrykandpatrick.vico.core.component.shape.LineComponent(
+                    color = primaryColor.toArgb(),
+                    thicknessDp = 16f,
+                    shape = com.patrykandpatrick.vico.core.component.shape.Shapes.roundedCornerShape(
+                        topLeftPercent = 50,
+                        topRightPercent = 50,
+                        bottomLeftPercent = 0,
+                        bottomRightPercent = 0
+                    )
+                )
+            )
+        ),
         model = chartEntryModel,
         startAxis = rememberStartAxis(),
         bottomAxis = rememberBottomAxis(valueFormatter = horizontalAxisValueFormatter),
