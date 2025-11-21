@@ -1,5 +1,6 @@
 package com.example.repcount.data.repository
 
+import com.example.repcount.data.DailyVolume
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
 import com.example.repcount.data.ExerciseVariation
@@ -22,6 +23,10 @@ class WorkoutRepository @Inject constructor(
 ) {
     // --- Exercise Categories ---
     val allCategories: Flow<List<ExerciseCategory>> = exerciseCategoryDao.getAllCategories()
+
+    fun getCategoryById(id: Int): Flow<ExerciseCategory> {
+        return exerciseCategoryDao.getCategoryById(id)
+    }
 
     suspend fun insertCategory(category: ExerciseCategory): Long {
         return exerciseCategoryDao.insert(category)
@@ -86,5 +91,14 @@ class WorkoutRepository @Inject constructor(
 
     suspend fun deleteSet(workoutSet: WorkoutSet) {
         workoutSetDao.delete(workoutSet)
+    }
+
+    // --- Statistics ---
+    fun getDailyVolumeForCategory(categoryId: Int): Flow<List<DailyVolume>> {
+        return workoutSetDao.getDailyVolumeForCategory(categoryId)
+    }
+
+    fun getMaxWeightForCategory(categoryId: Int): Flow<Float?> {
+        return workoutSetDao.getMaxWeightForCategory(categoryId)
     }
 }

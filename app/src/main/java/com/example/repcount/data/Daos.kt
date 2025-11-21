@@ -155,6 +155,27 @@ interface WorkoutSetDao {
     @Query("SELECT * FROM workout_sets WHERE timestamp BETWEEN :startTime AND :endTime")
     fun getSetsForPeriod(startTime: Long, endTime: Long): Flow<List<WorkoutSet>>
 
+    // Aggregation Queries for Statistics
+    @Query("""
+        SELECT 
+            CAST(strftime('%s', date(timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) * 1000 as day,
+            SUM(valueCompleted * COALESCE(weightUsed, 1)) as total_volume
+        FROM workout_sets
+        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
+        WHERE exercise_variations.categoryId = :categoryId
+        GROUP BY day
+        ORDER BY day ASC
+    """)
+    fun getDailyVolumeForCategory(categoryId: Int): Flow<List<DailyVolume>>
+
+    @Query("""
+        SELECT MAX(weightUsed) 
+        FROM workout_sets 
+        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
+        WHERE exercise_variations.categoryId = :categoryId
+    """)
+    fun getMaxWeightForCategory(categoryId: Int): Flow<Float?>
+
     @Query("DELETE FROM workout_sets")
     suspend fun clearTable()
 }
