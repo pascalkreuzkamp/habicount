@@ -475,7 +475,8 @@ class DashboardViewModel @Inject constructor(
         dailyTarget: String,
         valuePerSet: String,
         weight: String?,
-        repetitionRate: String
+        repetitionRate: String,
+        scheduledDayMask: Int? // Added scheduledDayMask
     ) {
        viewModelScope.launch {
             val target = dailyTarget.toIntOrNull() ?: 0
@@ -489,15 +490,15 @@ class DashboardViewModel @Inject constructor(
 
             if (name.isNotBlank()) {
                 // 1. Kategorie erstellen
-                val categoryId = exerciseCategoryDao.insert(
-                    ExerciseCategory(
-                        name = name,
-                        activityType = type,
-                        repetitionRateInDays = if (rate < 0) 1 else rate,
-                        scheduleAnchorDate = anchorDate,
-                        deactivationDate = null
-                    )
-                ).toInt()
+                val newCategory = ExerciseCategory(
+                    name = name,
+                    activityType = type,
+                    repetitionRateInDays = if (rate < 0) 1 else rate,
+                    scheduleAnchorDate = if (rate > 1) System.currentTimeMillis() else 0L, // Changed logic
+                    deactivationDate = null,
+                    scheduledDayMask = scheduledDayMask // Save scheduledDayMask
+                )
+                val categoryId = exerciseCategoryDao.insert(newCategory).toInt()
 
                 // 2. Standard-Variation erstellen
                 val variationId = exerciseVariationDao.insert(
@@ -589,6 +590,17 @@ class DashboardViewModel @Inject constructor(
         if (category.deactivationDate != null && currentTimestamp >= category.deactivationDate!!) {
             return false
         }
+
+        // 1. Check Weekday Mask
+        if (category.scheduledDayMask != null) {
+            // Monday=1 (1 shl 0), Tuesday=2 (1 shl 1), ... Sunday=64 (1 shl 6)
+            // DayOfWeek.MONDAY.value is 1, SUNDAY is 7.
+            // Shift amount = value - 1.
+            val dayBit = 1 shl (date.dayOfWeek.value - 1)
+            return (category.scheduledDayMask!! and dayBit) != 0
+        }
+
+        // 2. Check Interval
         val rate = category.repetitionRateInDays
         return if (category.scheduleAnchorDate == 0L) {
             rate == 1

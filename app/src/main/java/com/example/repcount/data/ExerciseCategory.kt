@@ -19,6 +19,8 @@ data class ExerciseCategory(
     val repetitionRateInDays: Int = 1, // 0 = einmalig, 1 = täglich, 2+ = alle X Tage
     val scheduleAnchorDate: Long = 0L,  // Start-Timestamp des Erstellungstages
     // NEU: Zeitstempel (Start des Tages), ab dem die Aktivität nicht mehr angezeigt wird. Null = aktiv.
-    val deactivationDate: Long? = null
+    val deactivationDate: Long? = null,
+    // NEU: Bitmaske für Wochentage (1=Mo, 2=Di, 4=Mi, 8=Do, 16=Fr, 32=Sa, 64=So). Null = Intervall-basiert.
+    val scheduledDayMask: Int? = null
     // Entfernt: val isActive: Boolean = true
 )

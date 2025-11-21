@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -171,7 +171,8 @@ class DetailViewModel @Inject constructor(
         dailyTarget: String, 
         valuePerSet: String, 
         weight: String?, 
-        repetitionRate: String
+        repetitionRate: String,
+        scheduledDayMask: Int? // Added scheduledDayMask
     ) {
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
@@ -181,7 +182,8 @@ class DetailViewModel @Inject constructor(
             
             val updatedCategory = currentCategory.copy(
                 name = name,
-                repetitionRateInDays = if (rate < 0) currentCategory.repetitionRateInDays else rate
+                repetitionRateInDays = if (rate < 0) currentCategory.repetitionRateInDays else rate,
+                scheduledDayMask = scheduledDayMask // Save scheduledDayMask
             )
             exerciseCategoryDao.update(updatedCategory)
 
@@ -270,8 +272,8 @@ fun DetailScreen(
             category = categoryValue,
             progress = progress,
             onDismiss = { showEditCategoryDialog = false },
-            onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate ->
-                viewModel.updateCategoryAndProgress(name, dailyTarget, valuePerSet, weight, repetitionRate)
+            onConfirm = { name, dailyTarget, valuePerSet, weight, repetitionRate, scheduledDayMask ->
+                viewModel.updateCategoryAndProgress(name, dailyTarget, valuePerSet, weight, repetitionRate, scheduledDayMask)
                 showEditCategoryDialog = false
             }
         )
@@ -306,7 +308,7 @@ fun DetailScreen(
                 title = { Text(category?.name ?: "Details") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
             )

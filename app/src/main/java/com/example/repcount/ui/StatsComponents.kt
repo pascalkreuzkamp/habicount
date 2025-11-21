@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,9 +41,24 @@ import com.patrykandpatrick.vico.core.entry.entryModelOf
 import com.patrykandpatrick.vico.core.entry.entryOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.YearMonth
+import java.time.DayOfWeek
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.sp
 import com.example.repcount.data.DailySetCount
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.IconButton
 
 @Composable
 fun StatCard(
@@ -109,7 +125,7 @@ fun HeatmapGrid(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        val cellSize = 32.dp // Slightly larger for text
+        val cellSize = 32.dp
         val spacing = 4.dp
         
         LazyHorizontalGrid(
@@ -131,7 +147,7 @@ fun HeatmapGrid(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             when {
-                                isSelected -> MaterialTheme.colorScheme.tertiary // Highlight selected
+                                isSelected -> MaterialTheme.colorScheme.tertiary
                                 value > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = intensity)
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             }
@@ -147,6 +163,130 @@ fun HeatmapGrid(
                                 else if (value > 0) MaterialTheme.colorScheme.onPrimary 
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CalendarView(
+    heatmapData: Map<LocalDate, Int>,
+    selectedDate: LocalDate,
+    onDateClick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentYearMonth = YearMonth.now()
+    val initialPage = Int.MAX_VALUE / 2
+    val pagerState = rememberPagerState(initialPage = initialPage) { Int.MAX_VALUE }
+    
+    // Calculate the month for the current selected date to scroll to it initially?
+    // Or just start at current month. User asked for "monatsweise".
+    // Let's sync pager to selectedDate if it changes externally?
+    // For now, just let user swipe.
+    
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().wrapContentHeight()
+        ) { page ->
+            val pageOffset = page - initialPage
+            val yearMonth = currentYearMonth.plusMonths(pageOffset.toLong())
+            
+            MonthView(
+                yearMonth = yearMonth,
+                heatmapData = heatmapData,
+                selectedDate = selectedDate,
+                onDateClick = onDateClick
+            )
+        }
+    }
+}
+
+@Composable
+fun MonthView(
+    yearMonth: YearMonth,
+    heatmapData: Map<LocalDate, Int>,
+    selectedDate: LocalDate,
+    onDateClick: (LocalDate) -> Unit
+) {
+    val daysInMonth = yearMonth.lengthOfMonth()
+    val firstDayOfMonth = yearMonth.atDay(1)
+    val dayOfWeekOffset = firstDayOfMonth.dayOfWeek.value - 1 // Mon = 0, Sun = 6
+    
+    val maxVal = heatmapData.values.maxOrNull() ?: 1
+    
+    Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = yearMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        
+        // Days Grid
+        val totalCells = daysInMonth + dayOfWeekOffset
+        val rows = (totalCells + 6) / 7
+        
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Weekday Headers
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").forEach { day ->
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(text = day, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            for (row in 0 until rows) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (col in 0..6) {
+                        val cellIndex = row * 7 + col
+                        val dayOfMonth = cellIndex - dayOfWeekOffset + 1
+                        
+                        if (dayOfMonth in 1..daysInMonth) {
+                            val date = yearMonth.atDay(dayOfMonth)
+                            val value = heatmapData[date] ?: 0
+                            val intensity = if (value == 0) 0f else (value.toFloat() / maxVal).coerceIn(0.3f, 1f)
+                            val isSelected = date == selectedDate
+                            val isToday = date == LocalDate.now()
+                            
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        when {
+                                            isSelected -> MaterialTheme.colorScheme.tertiary
+                                            value > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = intensity)
+                                            isToday -> MaterialTheme.colorScheme.surfaceContainerHighest // Highlight today if no activity
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                        }
+                                    )
+                                    .clickable { onDateClick(date) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$dayOfMonth",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onTertiary
+                                            else if (value > 0) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                        }
+                    }
                 }
             }
         }

@@ -35,6 +35,12 @@ object AppModule {
         @ApplicationContext context: Context,
         dbProvider: Provider<DatabaseProvider>
     ): AppDatabase {
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE exercise_categories ADD COLUMN scheduledDayMask INTEGER")
+            }
+        }
+
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -46,6 +52,7 @@ object AppModule {
                 dbProvider.get().prepopulateDb()
             }
         })
+        .addMigrations(MIGRATION_8_9)
         .fallbackToDestructiveMigration() // Wichtig für die vereinfachte Migration
         .build()
     }

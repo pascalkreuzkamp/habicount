@@ -14,7 +14,7 @@ import androidx.room.TypeConverters // Sicherstellen, dass der Import da ist
         ExerciseVariation::class, // NEU
         UserProgress::class       // NEU
     ],
-    version = 8, // Version erhöht (war 7)
+    version = 9, // Version erhöht (war 8)
     exportSchema = false
 )
  @TypeConverters(Converters::class)
