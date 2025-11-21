@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.repcount.data.ActivityType
+import com.example.repcount.data.DailyLog
 import com.example.repcount.data.DailyLogDao
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
@@ -22,6 +23,7 @@ import com.example.repcount.data.GeneralActivityLog
 import com.example.repcount.data.GeneralActivityLogDao
 import com.example.repcount.data.GeneralActivityType
 import com.example.repcount.data.GeneralActivityTypeDao
+import com.example.repcount.domain.ReadinessStrategy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +63,7 @@ class DashboardViewModel @Inject constructor(
     private val generalActivityLogDao: GeneralActivityLogDao,
     private val exerciseVariationDao: ExerciseVariationDao, // NEU
     private val userProgressDao: UserProgressDao,           // NEU
+    private val readinessStrategy: ReadinessStrategy,       // NEU
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -496,6 +499,54 @@ class DashboardViewModel @Inject constructor(
             }
         }
     }
+
+    // --- Readiness Logic ---
+    private val _showReadinessDialog = MutableStateFlow(false)
+    val showReadinessDialog: StateFlow<Boolean> = _showReadinessDialog.asStateFlow()
+
+    init {
+        checkReadinessForToday()
+    }
+
+    private fun checkReadinessForToday() {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val startOfDay = getStartOfDay(today)
+            val existingLog = dailyLogDao.getLogForDateSync(startOfDay)
+            
+            if (existingLog == null) {
+                // Wait a bit to not show immediately on app launch (optional, but good UX)
+                delay(1000)
+                _showReadinessDialog.value = true
+            }
+        }
+    }
+
+    fun onReadinessSelected(readiness: String) {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val startOfDay = getStartOfDay(today)
+
+            // 1. Save Log
+            dailyLogDao.insert(DailyLog(date = startOfDay, readiness = readiness))
+            _showReadinessDialog.value = false
+
+            // 2. Adjust Goals
+            val allProgress = userProgressDao.getAllProgressList()
+            allProgress.forEach { progress ->
+                val newGoal = readinessStrategy.adjustDailyGoal(progress.dailyGoal, readiness)
+                if (newGoal != progress.dailyGoal) {
+                    userProgressDao.update(progress.copy(dailyGoal = newGoal))
+                }
+            }
+        }
+    }
+
+    fun dismissReadinessDialog() {
+        _showReadinessDialog.value = false
+    }
+
+    // ... existing helper methods ...
 
     private fun getStartOfDay(date: LocalDate): Long {
         return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

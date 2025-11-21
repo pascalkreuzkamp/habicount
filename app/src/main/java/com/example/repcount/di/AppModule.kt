@@ -15,6 +15,8 @@ import com.example.repcount.data.WorkoutSetDao
 import com.example.repcount.domain.DoubleProgressionStrategy
 import com.example.repcount.domain.IntensityStrategy
 import com.example.repcount.domain.MwmaVolumeStrategy
+import com.example.repcount.domain.ReadinessStrategy
+import com.example.repcount.domain.SimpleReadinessStrategy
 import com.example.repcount.domain.VolumeStrategy
 import dagger.Module
 import dagger.Provides
@@ -100,5 +102,11 @@ object AppModule {
     @Singleton
     fun provideIntensityStrategy(): IntensityStrategy {
         return DoubleProgressionStrategy()
+    }
+
+    @Provides
+    @Singleton
+    fun provideReadinessStrategy(): ReadinessStrategy {
+        return SimpleReadinessStrategy()
     }
 }

@@ -192,7 +192,10 @@ interface DailyLogDao {
     fun getLogsForPeriod(startDate: Long, endDate: Long): Flow<List<DailyLog>>
 
     @Query("SELECT * FROM daily_logs WHERE date = :date")
-    fun getLogForDate(date: Long): Flow<DailyLog>
+    fun getLogForDate(date: Long): Flow<DailyLog?>
+
+    @Query("SELECT * FROM daily_logs WHERE date = :date")
+    suspend fun getLogForDateSync(date: Long): DailyLog?
 
     @Query("SELECT * FROM daily_logs")
     fun getAllLogs(): Flow<List<DailyLog>>

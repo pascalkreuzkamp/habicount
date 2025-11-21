@@ -311,6 +311,19 @@ fun DashboardScreen(
             )
         }
 
+        // NEU: Daily Readiness Dialog
+        val showReadinessDialog by viewModel.showReadinessDialog.collectAsState()
+        if (showReadinessDialog) {
+            DailyReadinessDialog(
+                onOptionSelected = { readiness ->
+                    viewModel.onReadinessSelected(readiness)
+                },
+                onDismiss = {
+                    viewModel.dismissReadinessDialog()
+                }
+            )
+        }
+
         // NEU: Wochenfortschrittsbalken hinzufügen
         val (currentDays, goalDays) = weeklyProgress
         WeeklyProgressBar(
