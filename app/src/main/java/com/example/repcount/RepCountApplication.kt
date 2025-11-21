@@ -7,8 +7,20 @@ import android.content.Context // Import hinzufügen
 import android.os.Build // Import hinzufügen
 import dagger.hilt.android.HiltAndroidApp
 
- @HiltAndroidApp
-class RepCountApplication : Application() {
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import javax.inject.Inject
+
+@HiltAndroidApp
+class RepCountApplication : Application(), Configuration.Provider {
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
 
     companion object {
         const val NFC_NOTIFICATION_CHANNEL_ID = "repcount_nfc_channel" // ID für den Channel

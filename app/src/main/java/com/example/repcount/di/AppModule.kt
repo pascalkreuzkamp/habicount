@@ -12,6 +12,10 @@ import com.example.repcount.data.GeneralActivityLogDao
 import com.example.repcount.data.GeneralActivityTypeDao
 import com.example.repcount.data.UserProgressDao
 import com.example.repcount.data.WorkoutSetDao
+import com.example.repcount.domain.DoubleProgressionStrategy
+import com.example.repcount.domain.IntensityStrategy
+import com.example.repcount.domain.MwmaVolumeStrategy
+import com.example.repcount.domain.VolumeStrategy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -84,5 +88,17 @@ object AppModule {
     @Provides
     fun provideUserProgressDao(database: AppDatabase): UserProgressDao {
         return database.userProgressDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideVolumeStrategy(): VolumeStrategy {
+        return MwmaVolumeStrategy()
+    }
+
+    @Provides
+    @Singleton
+    fun provideIntensityStrategy(): IntensityStrategy {
+        return DoubleProgressionStrategy()
     }
 }
