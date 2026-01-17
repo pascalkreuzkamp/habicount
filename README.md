@@ -91,5 +91,5 @@ Die App ist als moderne Android-Anwendung konzipiert:
 - [x] Datenbank-Migrationen
 - [x] NFC-Integration für schnelles Loggen
 - [x] Erweiterte Gamification
-- [x] Cloud-Backup / Sync
+- [ ] Cloud-Backup / Sync
 
