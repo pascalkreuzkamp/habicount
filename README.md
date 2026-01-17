@@ -2,7 +2,7 @@
 
 ## 1. Vision & Konzept
 
-**Ziel:** Eine minimalistische, aber mächtige App, die nicht nur Wiederholungen zählt, sondern den gesamten Prozess des Gewohnheitsaufbaus ("Habit Building") unterstützt. Sie kombiniert manuelles Tracking mit intelligenter Automatisierung und Autoregulation, um den Nutzer optimal zu fordern, ohne ihn zu überfordern.
+**Ziel:** Eine minimalistische App, die nicht nur Wiederholungen zählt, sondern den gesamten Prozess des Gewohnheitsaufbaus ("Habit Building") unterstützt. Sie kombiniert manuelles Tracking mit intelligenter Automatisierung und Autoregulation, um den Nutzer optimal zu fordern, ohne ihn zu überfordern.
 
 **Kernprinzipien:**
 *   **Reibungslosigkeit:** Das Protokollieren muss extrem einfach sein.
@@ -89,12 +89,7 @@ Die App ist als moderne Android-Anwendung konzipiert:
 - [x] Statistiken (Heatmap, Trends)
 - [x] Autoregulation (Readiness Dialog, Ziel-Anpassung)
 - [x] Datenbank-Migrationen
+- [x] NFC-Integration für schnelles Loggen
+- [x] Erweiterte Gamification
+- [x] Cloud-Backup / Sync
 
-**Geplant:**
-- [ ] NFC-Integration für schnelles Loggen
-- [ ] Erweiterte Gamification
-- [ ] Cloud-Backup / Sync
-
----
-
-*Erstellt mit Antigravity.*
