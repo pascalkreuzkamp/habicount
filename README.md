@@ -1,95 +1,97 @@
-# Adaptive Rep-Counter App v2.0
+# Habicount: Adaptive Habit Tracker
 
-## 1. Vision & Konzept
+Habicount is an Android habit-tracking app designed to make daily habit and training logging fast, consistent, and adaptive. It combines lightweight manual tracking with autoregulation strategies so users can progress steadily without excessive planning overhead.
 
-**Ziel:** Eine minimalistische App, die nicht nur Wiederholungen zählt, sondern den gesamten Prozess des Gewohnheitsaufbaus ("Habit Building") unterstützt. Sie kombiniert manuelles Tracking mit intelligenter Automatisierung und Autoregulation, um den Nutzer optimal zu fordern, ohne ihn zu überfordern.
+## Vision
 
-**Kernprinzipien:**
-*   **Reibungslosigkeit:** Das Protokollieren muss extrem einfach sein.
-*   **Intelligenz:** Die App passt Ziele dynamisch an (Autoregulation).
-*   **Flexibilität:** Unterstützung für verschiedene Trainingsarten (Wiederholungen, Zeit, Gewicht) und Zeitpläne (Wochentage, Intervalle).
+The app focuses on three core principles:
 
----
+- Low friction: logging should be quick and effortless.
+- Adaptive intelligence: daily goals are adjusted automatically based on recent performance and readiness.
+- Flexible planning: support both fixed weekday routines and interval-based schedules.
 
-## 2. Features & Funktionalität
+## Key Features
 
-### 2.1. Dashboard (Single-Screen Design)
-Das Dashboard ist die Zentrale der App. Es bietet:
-*   **Kalender-Navigation:** Wischen Sie nach links/rechts oder nutzen Sie die Pfeile, um zwischen Tagen zu navigieren.
-*   **Wochen-Fortschritt:** Ein Ring-Indikator zeigt den Fortschritt der aktuellen Woche basierend auf "aktiven Tagen" (Tage mit Training).
-*   **Integrierte Statistiken:**
-    *   **Heatmap:** Visualisiert die Konsistenz über das Jahr.
-    *   **Trend-Chart:** Zeigt das Volumen der letzten 14 Tage.
-    *   **Streak:** Zählt die ununterbrochene Serie aktiver Tage.
-*   **Aktivitäts-Liste:** Alle geplanten Übungen für den gewählten Tag.
+### Dashboard (Single-Screen Workflow)
 
-### 2.2. Flexibles Scheduling
-Die App unterstützt zwei Arten der Planung:
-*   **Wochentage (Standard):** Wählen Sie spezifische Tage (z.B. Mo, Mi, Fr). Ideal für feste Routinen.
-*   **Intervall:** Wiederholung alle X Tage (z.B. alle 3 Tage). Ideal für rotierende Pläne.
+The dashboard acts as the operational center of the app:
 
-### 2.3. Autoregulation (The Brain)
-Die App passt sich dem Nutzer an:
-*   **Daily Readiness:** Morgendliche Abfrage der Tagesform ("Stark", "Normal", "Müde").
-*   **Dynamische Ziele:**
-    *   **Volumen (MWMA):** Das Tagesziel basiert auf dem gewichteten Durchschnitt der letzten 10 Tage.
-    *   **Intensität (Double Progression):** Automatische Steigerung der Wiederholungen/Gewichte bei Zielerreichung.
-    *   **Anpassung:** Die Tagesform modifiziert das Tagesziel (z.B. -15% bei Müdigkeit).
+- Day navigation using horizontal swipes and arrow controls.
+- Weekly progress ring based on active training days.
+- Built-in statistics, including:
+  - Annual consistency heatmap.
+  - 14-day volume trend chart.
+  - Current active-day streak.
+- Daily activity list for the selected date.
 
-### 2.4. Datenmodell
-*   **ExerciseCategory:** Die Basis-Übung (z.B. "Liegestütze"). Enthält den Zeitplan (`scheduledDayMask` oder `repetitionRate`).
-*   **ExerciseVariation:** Spezifische Variante (z.B. "Diamant-Liegestütze") mit Schwierigkeitsgrad.
-*   **UserProgress:** Speichert den aktuellen Fortschritt (Ziel, Reps/Set) pro Kategorie.
-*   **WorkoutSet:** Ein absolvierter Satz.
+### Flexible Scheduling
 
----
+Habicount supports two schedule models:
 
-## 3. Technologiestack & Architektur
+- Weekday schedule: assign specific days (for example, Monday/Wednesday/Friday) for fixed routines.
+- Interval schedule: repeat activities every X days for rotating programs.
 
-Die App ist als moderne Android-Anwendung konzipiert:
+### Autoregulation
 
-*   **Sprache:** Kotlin
-*   **UI:** Jetpack Compose (Material 3)
-*   **Architektur:** MVVM (Model-View-ViewModel)
-*   **Datenbank:** Room (SQLite) mit Migrationen
-*   **Dependency Injection:** Hilt
-*   **Asynchronität:** Kotlin Coroutines & Flow
-*   **Hintergrundjobs:** WorkManager (für tägliche Updates)
-*   **Navigation:** Jetpack Navigation Compose
+The training logic adapts to user state and progress:
 
----
+- Daily readiness check (for example: Strong, Normal, Tired).
+- Dynamic targets based on recent performance:
+  - Volume target via moving weighted average (MWMA) of recent days.
+  - Intensity progression using double-progression logic.
+  - Readiness-based adjustment (for example, reduced target on low-readiness days).
 
-## 4. Setup & Installation
+### Data Model Highlights
 
-1.  **Voraussetzungen:**
-    *   Android Studio Ladybug oder neuer.
-    *   JDK 17.
-    *   Android SDK API Level 35 (oder kompatibel).
+- `ExerciseCategory`: base exercise entity (for example, push-ups) with schedule data (`scheduledDayMask` or `repetitionRate`).
+- `ExerciseVariation`: specific exercise variant with difficulty.
+- `UserProgress`: per-category progress state (target, reps per set, and related metrics).
+- `WorkoutSet`: a completed set entry.
 
-2.  **Projekt klonen:**
-    ```bash
-    git clone <repository-url>
-    cd habicount
-    ```
+## Technology Stack
 
-3.  **Bauen & Ausführen:**
-    ```bash
-    ./gradlew installDebug
-    ```
+Habicount is built as Android application with:
 
----
+- Kotlin
+- Jetpack Compose (Material 3)
+- MVVM architecture
+- Room (SQLite) with migrations
+- Hilt for dependency injection
+- Kotlin Coroutines and Flow
+- WorkManager for scheduled daily updates
+- Jetpack Navigation Compose
 
-## 5. Entwicklungsstatus
+## Setup
 
-**Abgeschlossen:**
-- [x] Grundlegendes Datenmodell & Datenbank
-- [x] Dashboard UI & Navigation
-- [x] Hinzufügen/Bearbeiten von Aktivitäten (Material 3 Dialoge)
-- [x] Wochentags- & Intervall-Planung
-- [x] Statistiken (Heatmap, Trends)
-- [x] Autoregulation (Readiness Dialog, Ziel-Anpassung)
-- [x] Datenbank-Migrationen
-- [x] NFC-Integration für schnelles Loggen
-- [x] Erweiterte Gamification
-- [ ] Cloud-Backup / Sync
+### Prerequisites
+
+- Android Studio Ladybug or newer
+- JDK 17
+- Android SDK API level 35 (or compatible)
+
+### Build and Run
+
+```bash
+git clone <repository-url>
+cd habicount
+./gradlew installDebug
+```
+
+## Development Status
+
+### Completed
+
+- Core data model and Room database
+- Dashboard UI and navigation
+- Add/edit activity flows (Material 3 dialogs)
+- Weekday and interval scheduling
+- Statistics (heatmap and trends)
+- Autoregulation (readiness input and target adjustment)
+- Database migrations
+- NFC integration for quick logging
+- Extended gamification mechanics
+
+### Planned
+
+- Cloud backup and sync
 
