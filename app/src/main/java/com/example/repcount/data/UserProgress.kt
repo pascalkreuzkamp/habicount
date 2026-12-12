@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
             entity = ExerciseVariation::class,
             parentColumns = ["id"],
             childColumns = ["currentVariationId"],
-            onDelete = ForeignKey.SET_NULL // If variation is deleted, don't delete progress, just nullify? Or CASCADE? Let's say CASCADE for now or restrict. Actually CASCADE is safer for cleanup.
+            onDelete = ForeignKey.SET_NULL
         )
     ],
     indices = [

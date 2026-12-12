@@ -43,48 +43,47 @@ fun SettingsScreen(
 
     val showImportDialog by viewModel.showImportConfirmDialog.collectAsState()
 
-    // Launcher für EXPORT (Datei ERSTELLEN)
+    // Export: create a file
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
         onResult = { uri ->
             if (uri != null) {
                 viewModel.onExportData(contentResolver, uri)
             } else {
-                Toast.makeText(context, "Export abgebrochen", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Export cancelled", Toast.LENGTH_SHORT).show()
             }
         }
     )
 
-    // Launcher für IMPORT (Datei ÖFFNEN)
+    // Import: open a file
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri != null) {
-                // Nicht sofort importieren, erst Dialog zeigen
+                // Ask for confirmation before importing
                 viewModel.onImportDataClicked(uri)
             } else {
-                Toast.makeText(context, "Import abgebrochen", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Import cancelled", Toast.LENGTH_SHORT).show()
             }
         }
     )
 
-    // Import-Bestätigungsdialog
     if (showImportDialog != null) {
         AlertDialog(
             onDismissRequest = { viewModel.cancelImport() },
-            title = { Text("Daten importieren?") },
-            text = { Text("WARNUNG: Alle vorhandenen Daten werden gelöscht und durch die Daten aus der Backup-Datei ersetzt. Dieser Vorgang kann nicht rückgängig gemacht werden.") },
+            title = { Text("Import data?") },
+            text = { Text("Warning: all existing data will be deleted and replaced with the data from the backup file. This cannot be undone.") },
             confirmButton = {
                 Button(
                     onClick = { viewModel.confirmImport(contentResolver) },
                     colors = ButtonDefaults.buttonColors()
                 ) {
-                    Text("Bestätigen & Importieren")
+                    Text("Confirm and import")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.cancelImport() }) {
-                    Text("Abbrechen")
+                    Text("Cancel")
                 }
             }
         )
@@ -93,10 +92,10 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Einstellungen") },
+                title = { Text("Settings") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 }
             )
@@ -112,13 +111,12 @@ fun SettingsScreen(
 
             Button(
                 onClick = {
-                    // Heutiges Datum als Standard-Dateiname vorschlagen
                     val fileName = "habicount_backup_${java.time.LocalDate.now()}.json"
                     exportLauncher.launch(fileName)
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Daten exportieren")
+                Text("Export data")
             }
 
             Button(
@@ -127,7 +125,7 @@ fun SettingsScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Daten importieren")
+                Text("Import data")
             }
         }
     }

@@ -24,7 +24,7 @@ class WorkoutRepository @Inject constructor(
     private val workoutSetDao: WorkoutSetDao,
     private val dailyLogDao: DailyLogDao
 ) {
-    // --- Exercise Categories ---
+    // Exercise Categories
     val allCategories: Flow<List<ExerciseCategory>> = exerciseCategoryDao.getAllCategories()
 
     fun getCategoryById(id: Int): Flow<ExerciseCategory> {
@@ -43,7 +43,7 @@ class WorkoutRepository @Inject constructor(
         exerciseCategoryDao.delete(category)
     }
 
-    // --- Exercise Variations ---
+    // Exercise Variations
     fun getVariationsForCategory(categoryId: Int): Flow<List<ExerciseVariation>> {
         return exerciseVariationDao.getVariationsForCategory(categoryId)
     }
@@ -60,13 +60,13 @@ class WorkoutRepository @Inject constructor(
         exerciseVariationDao.delete(variation)
     }
 
-    // --- User Progress ---
+    // User Progress
     val allProgressWithVariation: Flow<List<UserProgressWithVariation>> = userProgressDao.getAllProgressWithVariation()
 
     fun getProgressForCategory(categoryId: Int): Flow<UserProgress?> {
         return userProgressDao.getProgressForCategory(categoryId)
     }
-    
+
     suspend fun getProgressForCategorySync(categoryId: Int): UserProgress? {
         return userProgressDao.getProgressForCategorySync(categoryId)
     }
@@ -79,11 +79,11 @@ class WorkoutRepository @Inject constructor(
         userProgressDao.update(progress)
     }
 
-    // --- Workout Sets ---
+    // Workout Sets
     fun getSetsForDay(categoryId: Int, startTime: Long, endTime: Long): Flow<List<WorkoutSet>> {
         return workoutSetDao.getSetsForDay(categoryId, startTime, endTime)
     }
-    
+
     fun getSetsForPeriod(startTime: Long, endTime: Long): Flow<List<WorkoutSet>> {
         return workoutSetDao.getSetsForPeriod(startTime, endTime)
     }
@@ -96,7 +96,7 @@ class WorkoutRepository @Inject constructor(
         workoutSetDao.delete(workoutSet)
     }
 
-    // --- Statistics ---
+    // Statistics
     fun getDailyVolumeForCategory(categoryId: Int): Flow<List<DailyVolume>> {
         return workoutSetDao.getDailyVolumeForCategory(categoryId)
     }
@@ -105,7 +105,7 @@ class WorkoutRepository @Inject constructor(
         return workoutSetDao.getMaxWeightForCategory(categoryId)
     }
 
-    // --- Daily Logs ---
+    // Daily Logs
     fun getLogForDate(date: Long): Flow<DailyLog?> {
         return dailyLogDao.getLogForDate(date)
     }

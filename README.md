@@ -1,97 +1,51 @@
-# Habicount: Adaptive Habit Tracker
+# Habicount
 
-Habicount is an Android habit-tracking app designed to make daily habit and training logging fast, consistent, and adaptive. It combines lightweight manual tracking with autoregulation strategies so users can progress steadily without excessive planning overhead.
+Habicount is an Android app for tracking daily habits and bodyweight training. I built it because I wanted logging a set to take one tap, and I wanted the daily targets to adjust themselves instead of me rewriting a training plan every few weeks.
 
-## Vision
+## Features
 
-The app focuses on three core principles:
+**Dashboard.** One screen shows the selected day: the planned activities with their progress, a weekly progress ring, the current streak, a yearly heatmap and a 14 day volume chart. Swipe or use the arrows to move between days. Sets can also be added to past days.
 
-- Low friction: logging should be quick and effortless.
-- Adaptive intelligence: daily goals are adjusted automatically based on recent performance and readiness.
-- Flexible planning: support both fixed weekday routines and interval-based schedules.
+**Scheduling.** An activity either runs on fixed weekdays (for example Monday, Wednesday and Friday) or every N days.
 
-## Key Features
+**Activity types.** Repetitions, repetitions with added weight, and timed holds. Timed activities start a countdown overlay and log the set when it finishes.
 
-### Dashboard (Single-Screen Workflow)
+**Adaptive targets.** A background job recalculates the daily goal from a weighted moving average of the last ten days. When the rep target is reached consistently, the app moves to the next, harder variation of the exercise (double progression). A short readiness check each morning raises or lowers the day's goal.
 
-The dashboard acts as the operational center of the app:
+**NFC tags.** Every activity has a URI like `repcount://addset?id=3` that can be written to an NFC tag. Tapping the phone on the tag logs a set in the background and shows a notification. `repcount://starttimer?id=3` starts the timer for timed activities.
 
-- Day navigation using horizontal swipes and arrow controls.
-- Weekly progress ring based on active training days.
-- Built-in statistics, including:
-  - Annual consistency heatmap.
-  - 14-day volume trend chart.
-  - Current active-day streak.
-- Daily activity list for the selected date.
+**Backup.** Export and import of all data as a JSON file. Imports from older app versions are migrated to the current data model.
 
-### Flexible Scheduling
+## Tech stack
 
-Habicount supports two schedule models:
+Kotlin, Jetpack Compose with Material 3, MVVM, Room, Hilt, Coroutines and Flow, WorkManager and Navigation Compose. Charts use Vico.
 
-- Weekday schedule: assign specific days (for example, Monday/Wednesday/Friday) for fixed routines.
-- Interval schedule: repeat activities every X days for rotating programs.
+The data model in short:
 
-### Autoregulation
+| Entity | Purpose |
+| --- | --- |
+| `ExerciseCategory` | An exercise such as push-ups, with its schedule |
+| `ExerciseVariation` | A concrete variant of the exercise with a progression level |
+| `UserProgress` | Current variation, reps per set and daily goal per category |
+| `WorkoutSet` | One logged set |
+| `GeneralActivityType`, `GeneralActivityLog` | Simple yes/no activities such as bouldering |
 
-The training logic adapts to user state and progress:
+## Building
 
-- Daily readiness check (for example: Strong, Normal, Tired).
-- Dynamic targets based on recent performance:
-  - Volume target via moving weighted average (MWMA) of recent days.
-  - Intensity progression using double-progression logic.
-  - Readiness-based adjustment (for example, reduced target on low-readiness days).
-
-### Data Model Highlights
-
-- `ExerciseCategory`: base exercise entity (for example, push-ups) with schedule data (`scheduledDayMask` or `repetitionRate`).
-- `ExerciseVariation`: specific exercise variant with difficulty.
-- `UserProgress`: per-category progress state (target, reps per set, and related metrics).
-- `WorkoutSet`: a completed set entry.
-
-## Technology Stack
-
-Habicount is built as Android application with:
-
-- Kotlin
-- Jetpack Compose (Material 3)
-- MVVM architecture
-- Room (SQLite) with migrations
-- Hilt for dependency injection
-- Kotlin Coroutines and Flow
-- WorkManager for scheduled daily updates
-- Jetpack Navigation Compose
-
-## Setup
-
-### Prerequisites
-
-- Android Studio Ladybug or newer
-- JDK 17
-- Android SDK API level 35 (or compatible)
-
-### Build and Run
+You need Android Studio (Ladybug or newer), JDK 17 and the Android SDK 35. The app requires Android 12 (API 31) or newer.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/pascalkreuzkamp/habicount.git
 cd habicount
 ./gradlew installDebug
 ```
 
-## Development Status
+The package name is still `com.example.repcount` from the early prototype.
 
-### Completed
+## Status
 
-- Core data model and Room database
-- Dashboard UI and navigation
-- Add/edit activity flows (Material 3 dialogs)
-- Weekday and interval scheduling
-- Statistics (heatmap and trends)
-- Autoregulation (readiness input and target adjustment)
-- Database migrations
-- NFC integration for quick logging
-- Extended gamification mechanics
+Cloud sync is not implemented yet. Use the JSON export for backups.
 
-### Planned
+## License
 
-- Cloud backup and sync
-
+MIT, see [LICENSE](LICENSE).

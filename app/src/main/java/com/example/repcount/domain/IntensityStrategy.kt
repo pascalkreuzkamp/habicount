@@ -28,7 +28,7 @@ class DoubleProgressionStrategy @Inject constructor() : IntensityStrategy {
         dailyVolume: Int,
         variations: List<ExerciseVariation>
     ): IntensityStrategy.ProgressionResult {
-        
+
         // If daily goal not met, no progression
         if (dailyVolume < progress.dailyGoal) {
             return IntensityStrategy.ProgressionResult(progress.repsPerSet, null, false)
@@ -42,8 +42,8 @@ class DoubleProgressionStrategy @Inject constructor() : IntensityStrategy {
         // Progression 2: Level Up (if at max reps)
         if (progress.repsPerSet >= MAX_REPS) {
             val currentVariation = variations.find { it.id == progress.currentVariationId }
-            val nextVariation = variations.firstOrNull { 
-                it.progressionLevel > (currentVariation?.progressionLevel ?: -1) 
+            val nextVariation = variations.firstOrNull {
+                it.progressionLevel > (currentVariation?.progressionLevel ?: -1)
             }
 
             if (nextVariation != null) {

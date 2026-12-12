@@ -75,7 +75,7 @@ interface UserProgressDao {
     suspend fun insert(progress: UserProgress)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(progressList: List<UserProgress>) // Hinzugefügt für Restore
+    suspend fun insertAll(progressList: List<UserProgress>)
 
     @Update
     suspend fun update(progress: UserProgress)
@@ -118,11 +118,11 @@ interface WorkoutSetDao {
     @Delete
     suspend fun delete(workoutSet: WorkoutSet)
 
-    // Updated queries to join with ExerciseVariation for category filtering
+    // Sets are linked to categories through ExerciseVariation
     @Query("""
-        SELECT workout_sets.* FROM workout_sets 
-        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id 
-        WHERE exercise_variations.categoryId = :categoryId 
+        SELECT workout_sets.* FROM workout_sets
+        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
+        WHERE exercise_variations.categoryId = :categoryId
         AND workout_sets.timestamp >= :startTime AND workout_sets.timestamp < :endTime
     """)
     fun getSetsForDay(categoryId: Int, startTime: Long, endTime: Long): Flow<List<WorkoutSet>>
@@ -131,9 +131,9 @@ interface WorkoutSetDao {
     fun getTotalRepsForDay(startTime: Long, endTime: Long): Flow<Int>
 
     @Query("""
-        SELECT SUM(workout_sets.valueCompleted) FROM workout_sets 
-        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id 
-        WHERE exercise_variations.categoryId = :categoryId 
+        SELECT SUM(workout_sets.valueCompleted) FROM workout_sets
+        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
+        WHERE exercise_variations.categoryId = :categoryId
         AND workout_sets.timestamp >= :startTime AND workout_sets.timestamp < :endTime
     """)
     fun getTotalRepsForCategoryOnDay(categoryId: Int, startTime: Long, endTime: Long): Flow<Int>
@@ -145,7 +145,7 @@ interface WorkoutSetDao {
     fun countSetsBetween(startTime: Long, endTime: Long): Flow<Int>
 
     @Query("""
-        SELECT 
+        SELECT
             CAST(strftime('%s', date(timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) * 1000 as day,
             COUNT(*) as count
         FROM workout_sets
@@ -162,9 +162,9 @@ interface WorkoutSetDao {
     suspend fun getAllSetsList(): List<WorkoutSet>
 
     @Query("""
-        SELECT workout_sets.* FROM workout_sets 
-        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id 
-        WHERE exercise_variations.categoryId = :categoryId 
+        SELECT workout_sets.* FROM workout_sets
+        INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
+        WHERE exercise_variations.categoryId = :categoryId
         ORDER BY workout_sets.timestamp DESC
     """)
     fun getSetsForCategory(categoryId: Int): Flow<List<WorkoutSet>>
@@ -174,7 +174,7 @@ interface WorkoutSetDao {
 
     // Aggregation Queries for Statistics
     @Query("""
-        SELECT 
+        SELECT
             CAST(strftime('%s', date(timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) * 1000 as day,
             SUM(valueCompleted * COALESCE(weightUsed, 1)) as total_volume
         FROM workout_sets
@@ -186,8 +186,8 @@ interface WorkoutSetDao {
     fun getDailyVolumeForCategory(categoryId: Int): Flow<List<DailyVolume>>
 
     @Query("""
-        SELECT MAX(weightUsed) 
-        FROM workout_sets 
+        SELECT MAX(weightUsed)
+        FROM workout_sets
         INNER JOIN exercise_variations ON workout_sets.variationId = exercise_variations.id
         WHERE exercise_variations.categoryId = :categoryId
     """)

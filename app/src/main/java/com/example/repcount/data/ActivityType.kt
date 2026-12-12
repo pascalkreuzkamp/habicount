@@ -1,8 +1,8 @@
 package com.example.repcount.data
 
-@kotlinx.serialization.Serializable // Hinzufügen
+@kotlinx.serialization.Serializable
 enum class ActivityType {
-    REPETITION, // Standard Wiederholungen
-    WEIGHTED,   // Wiederholungen mit Gewicht
-    TIME        // Zeitbasierte Dauer (z.B. in Sekunden)
+    REPETITION, // plain repetitions
+    WEIGHTED, // repetitions with added weight
+    TIME // duration in seconds
 }

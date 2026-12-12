@@ -27,7 +27,7 @@ data class WorkoutSet(
     val valueCompleted: Int = 0, // Default for migration
     val weightUsed: Float? = null,
     val timestamp: Long,
-    
+
     // Legacy fields for migration
     val categoryId: Int? = null,
     val repsCompleted: Int? = null

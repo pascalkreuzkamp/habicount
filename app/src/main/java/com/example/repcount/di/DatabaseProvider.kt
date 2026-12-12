@@ -20,17 +20,15 @@ class DatabaseProvider(private val db: Provider<AppDatabase>) {
             val variationDao = database.exerciseVariationDao()
             val userProgressDao = database.userProgressDao()
 
-            // NEU: Helfer für Ankerdatum
             val anchorDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-            // Check if DB is empty (optional, but good practice to avoid duplicates if not handling conflicts)
             if (categoryDao.getAllCategoriesList().isNotEmpty()) return@launch
 
-            // --- Pushups ---
+            // Pushups
             val pushupId = categoryDao.insert(ExerciseCategory(
                 name = "Pushups",
                 activityType = ActivityType.REPETITION,
-                repetitionRateInDays = 1, // Täglich
+                repetitionRateInDays = 1,
                 scheduleAnchorDate = anchorDate
             )).toInt()
 
@@ -48,11 +46,11 @@ class DatabaseProvider(private val db: Provider<AppDatabase>) {
                 dailyGoal = 50
             ))
 
-            // --- Weighted Pullups ---
+            // Weighted Pullups
             val pullupId = categoryDao.insert(ExerciseCategory(
                 name = "Weighted Pullups",
                 activityType = ActivityType.WEIGHTED,
-                repetitionRateInDays = 2, // Alle 2 Tage
+                repetitionRateInDays = 2,
                 scheduleAnchorDate = anchorDate
             )).toInt()
 
@@ -71,11 +69,11 @@ class DatabaseProvider(private val db: Provider<AppDatabase>) {
                 targetWeight = 10f
             ))
 
-             // --- Plank ---
+             // Plank
             val plankId = categoryDao.insert(ExerciseCategory(
                 name = "Plank",
                 activityType = ActivityType.TIME,
-                repetitionRateInDays = 1, // Täglich
+                repetitionRateInDays = 1,
                 scheduleAnchorDate = anchorDate
             )).toInt()
 

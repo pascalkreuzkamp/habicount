@@ -14,7 +14,6 @@ class Converters {
         return date?.time
     }
 
-    // --- Hinzugefügt ---
     @TypeConverter
     fun fromActivityType(value: String?): ActivityType? {
         return value?.let { ActivityType.valueOf(it) }

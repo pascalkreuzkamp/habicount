@@ -10,6 +10,4 @@ data class GeneralActivityType(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     val name: String,
-    // Optional, für spätere UI-Verbesserungen
-    // val iconName: String? = null
 )

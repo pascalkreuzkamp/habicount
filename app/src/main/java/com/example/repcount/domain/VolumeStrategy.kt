@@ -24,12 +24,12 @@ class MwmaVolumeStrategy @Inject constructor() : VolumeStrategy {
         // 1. Calculate Weighted Moving Average (10 Days)
         // Take last 10 days, sort by date descending (newest first)
         val last10Days = history.sortedByDescending { it.date }.take(10)
-        
+
         if (last10Days.isEmpty()) return 10 // Default start value
 
         var weightedSum = 0.0
         var weightTotal = 0
-        
+
         // Weights: 10, 9, 8... for newest to oldest
         last10Days.forEachIndexed { index, dailyVolume ->
             val weight = 10 - index

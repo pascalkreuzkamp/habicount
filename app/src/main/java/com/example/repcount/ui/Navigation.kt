@@ -17,7 +17,7 @@ import com.example.repcount.ui.SettingsScreen
 @Composable
 fun AppNavigation(dashboardViewModel: DashboardViewModel) {
     val navController = rememberNavController()
-    
+
     NavHost(
         navController = navController,
         startDestination = "dashboard"

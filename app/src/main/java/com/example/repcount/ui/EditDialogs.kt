@@ -52,7 +52,7 @@ fun EditActivityDialog(
     category: ExerciseCategory,
     progress: UserProgress?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String?, String, Int?) -> Unit // Added scheduledDayMask
+    onConfirm: (String, String, String, String?, String, Int?) -> Unit
 ) {
     var name by remember { mutableStateOf(category.name) }
     var dailyTarget by remember { mutableStateOf(progress?.dailyGoal?.toString() ?: "0") }
@@ -61,24 +61,22 @@ fun EditActivityDialog(
     var repetitionRate by remember { mutableStateOf(category.repetitionRateInDays.toString()) }
     val selectedType = category.activityType
 
-    // Initialize Scheduling State
-    // If scheduledDayMask is NOT null, it's Weekdays (isIntervalMode = false).
-    // If scheduledDayMask IS null, it's Interval (isIntervalMode = true).
+    // A weekday mask means weekday mode, no mask means interval mode.
     var isIntervalMode by remember { mutableStateOf(category.scheduledDayMask == null) }
     var selectedWeekdays by remember { mutableStateOf(category.scheduledDayMask ?: 0) }
 
     val dailyTargetLabel = when (selectedType) {
-        ActivityType.TIME -> "Tagesziel (Sek.)"
-        else -> "Tagesziel (Wdh.)"
+        ActivityType.TIME -> "Daily goal (s)"
+        else -> "Daily goal (reps)"
     }
     val valuePerSetLabel = when (selectedType) {
-        ActivityType.TIME -> "Dauer pro Satz (Sek.)"
-        else -> "Wdh. pro Satz"
+        ActivityType.TIME -> "Duration per set (s)"
+        else -> "Reps per set"
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = "Aktivität bearbeiten") },
+        title = { Text(text = "Edit activity") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState())
@@ -96,25 +94,23 @@ fun EditActivityDialog(
                     value = selectedType.name,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Aktivitätstyp") },
+                    label = { Text("Activity type") },
                     leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
-                
-                // Scheduling Section
-                Text("Zeitplan", style = MaterialTheme.typography.labelMedium)
+
+                Text("Schedule", style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Switch for Interval Mode
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isIntervalMode) "Intervall-Modus" else "Wochentage-Modus",
+                        text = if (isIntervalMode) "Interval mode" else "Weekday mode",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Switch(
@@ -126,19 +122,17 @@ fun EditActivityDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (isIntervalMode) {
-                    // Interval Mode
                     OutlinedTextField(
                         value = repetitionRate,
                         onValueChange = { repetitionRate = it },
-                        label = { Text("Wiederholen alle (Tage)") },
+                        label = { Text("Repeat every (days)") },
                         leadingIcon = { Icon(Icons.Default.Repeat, contentDescription = null) },
-                        placeholder = { Text("0 = Einmalig") },
+                        placeholder = { Text("0 = once") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    // Weekday Mode
-                    Text("Wochentage wählen:", style = MaterialTheme.typography.bodySmall)
+                    Text("Choose weekdays:", style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
@@ -182,22 +176,22 @@ fun EditActivityDialog(
                     value = valuePerSet,
                     onValueChange = { valuePerSet = it },
                     label = { Text(valuePerSetLabel) },
-                    leadingIcon = { 
+                    leadingIcon = {
                         Icon(
-                            if (selectedType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh, 
+                            if (selectedType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh,
                             contentDescription = null
-                        ) 
+                        )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                
+
                 if (selectedType == ActivityType.WEIGHTED) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = weight,
                         onValueChange = { weight = it },
-                        label = { Text("Gewicht (z.B. kg)") },
+                        label = { Text("Weight (kg)") },
                         leadingIcon = { Icon(Icons.Default.FitnessCenter, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
@@ -206,22 +200,22 @@ fun EditActivityDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { 
+            Button(onClick = {
                 onConfirm(
-                    name, 
-                    dailyTarget, 
-                    valuePerSet, 
+                    name,
+                    dailyTarget,
+                    valuePerSet,
                     if (selectedType == ActivityType.WEIGHTED) weight else null,
                     repetitionRate,
                     if (!isIntervalMode) selectedWeekdays else null
-                ) 
+                )
             }) {
-                Text("Speichern")
+                Text("Save")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
@@ -230,44 +224,42 @@ fun EditActivityDialog(
 @Composable
 fun EditSetDialog(
     workoutSet: WorkoutSet,
-    categoryType: ActivityType, // Typ übergeben, um Gewichtsfeld zu steuern
+    categoryType: ActivityType,
     onDismiss: () -> Unit,
-    onConfirm: (String, String?) -> Unit // Signatur für optionales Gewicht angepasst
+    onConfirm: (String, String?) -> Unit
 ) {
     var value by remember { mutableStateOf(workoutSet.valueCompleted.toString()) }
-    // Gewicht als String initialisieren, nur wenn Typ WEIGHTED ist
     var weight by remember { mutableStateOf(if (categoryType == ActivityType.WEIGHTED) workoutSet.weightUsed?.toString() ?: "" else "") }
 
     val valueLabel = when (categoryType) {
-        ActivityType.TIME -> "Dauer (Sek.)"
-        else -> "Wiederholungen"
+        ActivityType.TIME -> "Duration (s)"
+        else -> "Repetitions"
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = "Satz bearbeiten") },
+        title = { Text(text = "Edit set") },
         text = {
             Column {
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
                     label = { Text(valueLabel) },
-                    leadingIcon = { 
+                    leadingIcon = {
                         Icon(
-                            if (categoryType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh, 
+                            if (categoryType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh,
                             contentDescription = null
-                        ) 
+                        )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                // Gewichtsfeld nur für WEIGHTED anzeigen
                 if (categoryType == ActivityType.WEIGHTED) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = weight,
                         onValueChange = { weight = it },
-                        label = { Text("Gewicht (z.B. kg)") },
+                        label = { Text("Weight (kg)") },
                         leadingIcon = { Icon(Icons.Default.FitnessCenter, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
@@ -276,14 +268,13 @@ fun EditSetDialog(
             }
         },
         confirmButton = {
-            // Gewicht nur übergeben, wenn Typ WEIGHTED ist
             Button(onClick = { onConfirm(value, if (categoryType == ActivityType.WEIGHTED) weight else null) }) {
-                Text("Speichern")
+                Text("Save")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )

@@ -60,19 +60,19 @@ class NfcDispatcherActivity : ComponentActivity() {
             return
         }
 
-        Log.d("NfcDispatcherActivity", "NDEF Tag entdeckt!")
+        Log.d("NfcDispatcherActivity", "NDEF tag discovered")
         val (action, categoryId) = extractActionAndIdFromIntent(intent)
 
         if (action != null && categoryId != null) {
-            Log.d("NfcDispatcherActivity", "Aktion: $action, Gefundene Category ID: $categoryId")
+            Log.d("NfcDispatcherActivity", "Action: $action, category ID: $categoryId")
             val category = exerciseCategoryDao.getCategoryById(categoryId).firstOrNull()
 
             if (category != null) {
                 when (action) {
-                    "addset" -> { 
-                        Log.d("NfcDispatcherActivity", "Aktion 'addset' für Kategorie: ${category.name}")
+                    "addset" -> {
+                        Log.d("NfcDispatcherActivity", "Action 'addset' for category: ${category.name}")
                         val progress = userProgressDao.getProgressForCategorySync(category.id)
-                        
+
                         if (progress != null && progress.currentVariationId != null) {
                             val newSet = WorkoutSet(
                                 variationId = progress.currentVariationId,
@@ -81,20 +81,20 @@ class NfcDispatcherActivity : ComponentActivity() {
                                 timestamp = System.currentTimeMillis()
                             )
                             workoutSetDao.insert(newSet)
-                            Log.d("NfcDispatcherActivity", "WorkoutSet eingefügt.")
+                            Log.d("NfcDispatcherActivity", "Workout set inserted.")
                             withContext(Dispatchers.Main) {
                                 vibrate(this@NfcDispatcherActivity)
                                 showNotification(this@NfcDispatcherActivity, category, newSet)
                             }
                         } else {
-                            Log.w("NfcDispatcherActivity", "Kein Fortschritt oder Variation für Kategorie ${category.name} gefunden.")
+                            Log.w("NfcDispatcherActivity", "No progress or variation found for category ${category.name}.")
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(this@NfcDispatcherActivity, "Keine aktive Variation gefunden.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@NfcDispatcherActivity, "No active variation found.", Toast.LENGTH_LONG).show()
                             }
                         }
                     }
-                    "starttimer" -> { 
-                        Log.d("NfcDispatcherActivity", "Aktion 'starttimer' für Kategorie: ${category.name}")
+                    "starttimer" -> {
+                        Log.d("NfcDispatcherActivity", "Action 'starttimer' for category: ${category.name}")
                         if (category.activityType == ActivityType.TIME) {
                             val mainActivityIntent = Intent(this@NfcDispatcherActivity, MainActivity::class.java).apply {
                                 this.action = Intent.ACTION_VIEW
@@ -102,32 +102,32 @@ class NfcDispatcherActivity : ComponentActivity() {
                                 putExtra(EXTRA_START_TIMER_CATEGORY_ID, categoryId)
                             }
                             startActivity(mainActivityIntent)
-                            Log.d("NfcDispatcherActivity", "MainActivity gestartet mit Timer-Anforderung für ID $categoryId")
-                            
+                            Log.d("NfcDispatcherActivity", "Started MainActivity with timer request for ID $categoryId")
+
                         } else {
-                            Log.w("NfcDispatcherActivity", "Kategorie ${category.name} (ID $categoryId) ist keine Zeit-Aktivität.")
+                            Log.w("NfcDispatcherActivity", "Category ${category.name} (ID $categoryId) is not a timed activity.")
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(this@NfcDispatcherActivity, "Kann Timer nur für Zeit-Aktivitäten starten.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@NfcDispatcherActivity, "The timer only works for timed activities.", Toast.LENGTH_LONG).show()
                             }
                         }
                     }
                     else -> {
-                         Log.w("NfcDispatcherActivity", "Unbekannte Aktion '$action' im Tag gefunden.")
+                         Log.w("NfcDispatcherActivity", "Unknown action '$action' on tag.")
                          withContext(Dispatchers.Main) {
-                            Toast.makeText(this@NfcDispatcherActivity, "Unbekannte NFC Aktion", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@NfcDispatcherActivity, "Unknown NFC action", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
             } else {
-                 Log.w("NfcDispatcherActivity", "Keine Kategorie mit ID $categoryId gefunden.")
+                 Log.w("NfcDispatcherActivity", "No category with ID $categoryId.")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@NfcDispatcherActivity, "Aktivität nicht gefunden (ID: $categoryId)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@NfcDispatcherActivity, "Activity not found (ID: $categoryId)", Toast.LENGTH_LONG).show()
                 }
             }
         } else {
-            Log.w("NfcDispatcherActivity", "Keine gültige RepCount URI im Tag gefunden.")
+            Log.w("NfcDispatcherActivity", "No valid RepCount URI on tag.")
             withContext(Dispatchers.Main) {
-                Toast.makeText(this@NfcDispatcherActivity, "Ungültiger NFC Tag", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@NfcDispatcherActivity, "Invalid NFC tag", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -151,17 +151,17 @@ class NfcDispatcherActivity : ComponentActivity() {
                             val textStartIndex = 1 + languageCodeLength
                             if (textStartIndex < payloadBytes.size) {
                                 val text = String(payloadBytes, textStartIndex, payloadBytes.size - textStartIndex, textEncoding)
-                                Log.d("NfcDispatcherActivity", "Gelesener Text vom Tag: $text")
+                                Log.d("NfcDispatcherActivity", "Text read from tag: $text")
                                 val uri = Uri.parse(text)
                                 if ("repcount".equals(uri.scheme, ignoreCase = true) &&
-                                    ("addset".equals(uri.host, ignoreCase = true) || "starttimer".equals(uri.host, ignoreCase = true))) { 
+                                    ("addset".equals(uri.host, ignoreCase = true) || "starttimer".equals(uri.host, ignoreCase = true))) {
                                     val idStr = uri.getQueryParameter("id")
                                     val action = uri.host
                                     return Pair(action?.lowercase(), idStr?.toIntOrNull())
                                 }
                             }
                         } catch (e: Exception) {
-                            Log.e("NfcDispatcherActivity", "Fehler beim Parsen des NDEF Records", e)
+                            Log.e("NfcDispatcherActivity", "Failed to parse NDEF record", e)
                         }
                     }
                 }
@@ -192,28 +192,28 @@ class NfcDispatcherActivity : ComponentActivity() {
     private fun showNotification(context: android.content.Context, category: ExerciseCategory, addedSet: WorkoutSet) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (NotificationManagerCompat.from(context).areNotificationsEnabled().not()) {
-                Log.w("NfcDispatcherActivity", "Notifications sind deaktiviert.")
+                Log.w("NfcDispatcherActivity", "Notifications are disabled.")
             }
         }
 
         val contentText = when (category.activityType) {
-            ActivityType.TIME -> "${addedSet.valueCompleted} Sek. zu '${category.name}' hinzugefügt."
-            ActivityType.WEIGHTED -> "${addedSet.valueCompleted} Wdh. @ ${addedSet.weightUsed ?: "-"} kg zu '${category.name}' hinzugefügt."
-            ActivityType.REPETITION -> "${addedSet.valueCompleted} Wdh. zu '${category.name}' hinzugefügt."
+            ActivityType.TIME -> "${addedSet.valueCompleted} s added to '${category.name}'."
+            ActivityType.WEIGHTED -> "${addedSet.valueCompleted} reps @ ${addedSet.weightUsed ?: "-"} kg added to '${category.name}'."
+            ActivityType.REPETITION -> "${addedSet.valueCompleted} reps added to '${category.name}'."
         }
 
         val builder = NotificationCompat.Builder(context, RepCountApplication.NFC_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Satz hinzugefügt")
+            .setContentTitle("Set added")
             .setContentText(contentText)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
-            Log.d("NfcDispatcherActivity", "Benachrichtigung gesendet.")
+            Log.d("NfcDispatcherActivity", "Notification sent.")
         } catch (e: SecurityException) {
-            Log.e("NfcDispatcherActivity", "Fehlende Berechtigung zum Senden von Benachrichtigungen", e)
+            Log.e("NfcDispatcherActivity", "Missing permission to post notifications", e)
         }
     }
 }

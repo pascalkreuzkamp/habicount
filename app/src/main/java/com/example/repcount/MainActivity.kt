@@ -47,54 +47,28 @@ class MainActivity : ComponentActivity() {
         handleIntentForTimer(intent)
     }
 
-
-    
     private fun handleIntentForTimer(intent: Intent?) {
 
-
-    
         intent?.getIntExtra(NfcDispatcherActivity.EXTRA_START_TIMER_CATEGORY_ID, -1)?.let { categoryId ->
 
-
-    
             if (categoryId != -1) {
 
+                Log.d("MainActivity", "Received intent to start timer for ID $categoryId.")
 
-    
-                Log.d("MainActivity", "Intent zum Starten von Timer für ID $categoryId erhalten.")
+                // Start right away on the main dispatcher
 
+                lifecycleScope.launch {
 
-    
-                // Direkt im Main-Dispatcher starten, kein Delay
-
-
-    
-                lifecycleScope.launch { // Startet standardmäßig im Main-Dispatcher für Activity/Fragment Scopes
-
-
-    
                     dashboardViewModel.startTimerFromNfc(categoryId)
 
-
-    
                 }
 
+                // Remove the extra once handling has started
 
-    
-                // Extra entfernen, nachdem die Verarbeitung *angestoßen* wurde
-
-
-    
                 intent.removeExtra(NfcDispatcherActivity.EXTRA_START_TIMER_CATEGORY_ID)
 
-
-    
             }
 
-
-    
         }
 
-
-    
     }}

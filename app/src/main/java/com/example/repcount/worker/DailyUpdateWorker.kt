@@ -28,18 +28,18 @@ class DailyUpdateWorker @AssistedInject constructor(
 
             categories.forEach { category ->
                 val progress = repository.getProgressForCategorySync(category.id) ?: return@forEach
-                
+
                 // 1. Get History for Volume Strategy
                 val history = repository.getDailyVolumeForCategory(category.id).first()
-                
+
                 // Calculate Streak (Simplified logic here, ideally shared with ViewModel)
                 // For worker, we can just check last few days from history
                 val today = LocalDate.now()
                 val yesterday = today.minusDays(1)
-                
-                val yesterdayVolumeEntry = history.find { 
+
+                val yesterdayVolumeEntry = history.find {
                     val date = java.time.Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault()).toLocalDate()
-                    date == yesterday 
+                    date == yesterday
                 }
                 val yesterdayVolume = yesterdayVolumeEntry?.volume?.toInt() ?: 0
 
@@ -47,7 +47,7 @@ class DailyUpdateWorker @AssistedInject constructor(
                 var streak = 0
                 var checkDate = yesterday
                 while (true) {
-                    val hasEntry = history.any { 
+                    val hasEntry = history.any {
                          val d = java.time.Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault()).toLocalDate()
                          d == checkDate
                     }

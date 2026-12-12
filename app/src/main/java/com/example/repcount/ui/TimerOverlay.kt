@@ -32,14 +32,13 @@ fun TimerOverlay(
     timerTargetSeconds: Int,
     onCancel: () -> Unit
 ) {
-    // Zustand nur anzeigen, wenn nicht IDLE
     if (timerState == TimerState.IDLE) return
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.8f)) // Halbtransparenter Hintergrund
-            .clickable(enabled = false) {}, // Verhindert Klicks auf Elemente dahinter
+            .background(Color.Black.copy(alpha = 0.8f))
+            .clickable(enabled = false) {}, // blocks clicks on the content behind the overlay
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -56,7 +55,7 @@ fun TimerOverlay(
                         color = Color.White
                     )
                     Text(
-                        text = "Bereit machen...",
+                        text = "Get ready...",
                         fontSize = 24.sp,
                         color = Color.White.copy(alpha = 0.8f)
                     )
@@ -69,18 +68,18 @@ fun TimerOverlay(
                 }
                 TimerState.FINISHED -> {
                      Text(
-                        text = "Fertig!",
+                        text = "Done",
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
                          color = Color.White.copy(alpha = 0.8f)
                     )
                 }
-                else -> {} // IDLE wird oben behandelt
+                else -> {}
             }
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Abbrechen-Button (nicht im FINISHED State)
+            // No cancel button once the timer has finished
             if (timerState != TimerState.FINISHED) {
                 Button(
                     onClick = onCancel,
@@ -88,7 +87,7 @@ fun TimerOverlay(
                 ) {
                     Icon(Icons.Default.Clear, contentDescription = "Cancel Timer")
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Abbrechen")
+                    Text("Cancel")
                 }
             }
         }
@@ -105,22 +104,20 @@ fun TimerProgressIndicator(
     backgroundColor: Color = Color.Gray.copy(alpha = 0.5f)
 ) {
     val progress = remember(remainingSeconds) { (remainingSeconds / targetSeconds).coerceIn(0f, 1f) }
-    val animatedProgress = remember { Animatable(1f) } // Startet voll
+    val animatedProgress = remember { Animatable(1f) }
 
     LaunchedEffect(progress) {
-        // Animiere nur, wenn sich der Wert ändert (verhindert Ruckeln am Ende)
+        // Only animate on value changes to avoid jitter at the end
         if (animatedProgress.targetValue != progress) {
              animatedProgress.animateTo(
                 targetValue = progress,
-                animationSpec = tween(durationMillis = 150, easing = LinearEasing) // Kurze Animation für flüssige Updates
+                animationSpec = tween(durationMillis = 150, easing = LinearEasing)
              )
         }
     }
 
-
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Hintergrundkreis
             drawArc(
                 color = backgroundColor,
                 startAngle = -90f,
@@ -128,16 +125,15 @@ fun TimerProgressIndicator(
                 useCenter = false,
                 style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
             )
-            // Vordergrundkreis (Fortschritt)
             drawArc(
                 color = foregroundColor,
                 startAngle = -90f,
-                sweepAngle = animatedProgress.value * 360f, // animierter Wert
+                sweepAngle = animatedProgress.value * 360f,
                 useCenter = false,
                 style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
             )
         }
-        // Zeit in der Mitte anzeigen (aufgerundet)
+        // Remaining time, rounded up
         Text(
             text = "${ceil(remainingSeconds).toInt()}",
             fontSize = 48.sp,
@@ -145,10 +141,10 @@ fun TimerProgressIndicator(
             color = Color.White
         )
          Text(
-            text = "Sek.",
+            text = "s",
             fontSize = 18.sp,
             color = Color.White.copy(alpha = 0.8f),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp) // Unter der Zahl
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
         )
     }
 }

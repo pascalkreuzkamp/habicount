@@ -53,7 +53,7 @@ object AppModule {
             }
         })
         .addMigrations(MIGRATION_8_9)
-        .fallbackToDestructiveMigration() // Wichtig für die vereinfachte Migration
+        .fallbackToDestructiveMigration()
         .build()
     }
 
@@ -77,13 +77,11 @@ object AppModule {
         return database.dailyLogDao()
     }
 
-    // NEU: Provider für GeneralActivityTypeDao
     @Provides
     fun provideGeneralActivityTypeDao(database: AppDatabase): GeneralActivityTypeDao {
         return database.generalActivityTypeDao()
     }
 
-    // NEU: Provider für GeneralActivityLogDao
     @Provides
     fun provideGeneralActivityLogDao(database: AppDatabase): GeneralActivityLogDao {
         return database.generalActivityLogDao()

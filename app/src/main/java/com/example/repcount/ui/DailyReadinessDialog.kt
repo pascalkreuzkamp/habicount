@@ -10,14 +10,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -38,13 +44,13 @@ fun DailyReadinessDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Wie fühlst du dich heute?",
+                    text = "How do you feel today?",
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Deine Ziele werden basierend auf deiner Energie angepasst.",
+                    text = "Your goals are adjusted to your energy level.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -52,23 +58,23 @@ fun DailyReadinessDialog(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 ReadinessOption(
-                    emoji = "🚀",
-                    title = "Stark & Energiegeladen",
-                    subtitle = "Ziele +10%",
+                    icon = Icons.Default.Bolt,
+                    title = "Strong and energized",
+                    subtitle = "Goals +10%",
                     onClick = { onOptionSelected("STRONG") }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 ReadinessOption(
-                    emoji = "🙂",
+                    icon = Icons.Default.SentimentSatisfied,
                     title = "Normal",
-                    subtitle = "Keine Änderung",
+                    subtitle = "No change",
                     onClick = { onOptionSelected("NORMAL") }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 ReadinessOption(
-                    emoji = "😴",
-                    title = "Müde & Angeschlagen",
-                    subtitle = "Ziele -15%",
+                    icon = Icons.Default.Bedtime,
+                    title = "Tired or worn out",
+                    subtitle = "Goals -15%",
                     onClick = { onOptionSelected("TIRED") }
                 )
             }
@@ -78,7 +84,7 @@ fun DailyReadinessDialog(
 
 @Composable
 fun ReadinessOption(
-    emoji: String,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit
@@ -96,10 +102,11 @@ fun ReadinessOption(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = emoji,
-                style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.padding(end = 16.dp)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 16.dp).size(36.dp)
             )
             Column {
                 Text(

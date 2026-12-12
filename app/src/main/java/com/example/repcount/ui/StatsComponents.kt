@@ -109,8 +109,6 @@ fun StatCard(
     }
 }
 
-
-
 @Composable
 fun HeatmapGrid(
     heatmapData: Map<LocalDate, Int>,
@@ -127,11 +125,11 @@ fun HeatmapGrid(
     ) {
         val cellSize = 32.dp
         val spacing = 4.dp
-        
+
         LazyHorizontalGrid(
             rows = GridCells.Fixed(7),
             modifier = Modifier
-                .height(250.dp) 
+                .height(250.dp)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalArrangement = Arrangement.spacedBy(spacing)
@@ -140,7 +138,7 @@ fun HeatmapGrid(
                 val value = heatmapData[date] ?: 0
                 val intensity = if (value == 0) 0f else (value.toFloat() / maxVal).coerceIn(0.3f, 1f)
                 val isSelected = date == selectedDate
-                
+
                 Box(
                     modifier = Modifier
                         .size(cellSize)
@@ -159,8 +157,8 @@ fun HeatmapGrid(
                         text = "${date.dayOfMonth}",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        color = if (isSelected) MaterialTheme.colorScheme.onTertiary 
-                                else if (value > 0) MaterialTheme.colorScheme.onPrimary 
+                        color = if (isSelected) MaterialTheme.colorScheme.onTertiary
+                                else if (value > 0) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -179,12 +177,9 @@ fun CalendarView(
     val currentYearMonth = YearMonth.now()
     val initialPage = Int.MAX_VALUE / 2
     val pagerState = rememberPagerState(initialPage = initialPage) { Int.MAX_VALUE }
-    
-    // Calculate the month for the current selected date to scroll to it initially?
-    // Or just start at current month. User asked for "monatsweise".
-    // Let's sync pager to selectedDate if it changes externally?
-    // For now, just let user swipe.
-    
+
+    // The pager starts at the current month; the user swipes to change months.
+
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
@@ -192,7 +187,7 @@ fun CalendarView(
         ) { page ->
             val pageOffset = page - initialPage
             val yearMonth = currentYearMonth.plusMonths(pageOffset.toLong())
-            
+
             MonthView(
                 yearMonth = yearMonth,
                 heatmapData = heatmapData,
@@ -213,11 +208,10 @@ fun MonthView(
     val daysInMonth = yearMonth.lengthOfMonth()
     val firstDayOfMonth = yearMonth.atDay(1)
     val dayOfWeekOffset = firstDayOfMonth.dayOfWeek.value - 1 // Mon = 0, Sun = 6
-    
+
     val maxVal = heatmapData.values.maxOrNull() ?: 1
-    
+
     Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.Center,
@@ -229,13 +223,11 @@ fun MonthView(
                 fontWeight = FontWeight.Bold
             )
         }
-        
-        // Days Grid
+
         val totalCells = daysInMonth + dayOfWeekOffset
         val rows = (totalCells + 6) / 7
-        
+
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // Weekday Headers
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").forEach { day ->
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -243,22 +235,22 @@ fun MonthView(
                     }
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(4.dp))
-            
+
             for (row in 0 until rows) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (col in 0..6) {
                         val cellIndex = row * 7 + col
                         val dayOfMonth = cellIndex - dayOfWeekOffset + 1
-                        
+
                         if (dayOfMonth in 1..daysInMonth) {
                             val date = yearMonth.atDay(dayOfMonth)
                             val value = heatmapData[date] ?: 0
                             val intensity = if (value == 0) 0f else (value.toFloat() / maxVal).coerceIn(0.3f, 1f)
                             val isSelected = date == selectedDate
                             val isToday = date == LocalDate.now()
-                            
+
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -268,7 +260,7 @@ fun MonthView(
                                         when {
                                             isSelected -> MaterialTheme.colorScheme.tertiary
                                             value > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = intensity)
-                                            isToday -> MaterialTheme.colorScheme.surfaceContainerHighest // Highlight today if no activity
+                                            isToday -> MaterialTheme.colorScheme.surfaceContainerHighest
                                             else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                         }
                                     )
@@ -301,7 +293,7 @@ fun WeeklyBarChart(
     val maxCount = weeklySetCounts.maxOfOrNull { it.count } ?: 1
     val today = LocalDate.now()
     val startOfWeek = today.with(java.time.DayOfWeek.MONDAY)
-    
+
     Row(
         modifier = modifier.fillMaxWidth().height(100.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -311,10 +303,10 @@ fun WeeklyBarChart(
             val dayDate = startOfWeek.plusDays(dayIndex.toLong())
             val dayTimestamp = dayDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             val count = weeklySetCounts.find { it.date == dayTimestamp }?.count ?: 0
-            
+
             val heightFraction = if (maxCount > 0) count.toFloat() / maxCount else 0f
             val isToday = dayDate == today
-            
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom,
@@ -331,16 +323,16 @@ fun WeeklyBarChart(
                 Box(
                     modifier = Modifier
                         .width(16.dp)
-                        .weight(if (heightFraction == 0f) 0.01f else heightFraction, fill = false) // Use weight for height relative to max
+                        .weight(if (heightFraction == 0f) 0.01f else heightFraction, fill = false)
                         .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                         .background(
-                            if (isToday) MaterialTheme.colorScheme.primary 
+                            if (isToday) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.primaryContainer
                         )
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = dayDate.format(DateTimeFormatter.ofPattern("EE")), // Mo, Di, etc.
+                    text = dayDate.format(DateTimeFormatter.ofPattern("EE")), // Mon, Tue, ...
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -369,7 +361,7 @@ fun TrendChart(heatmapData: Map<LocalDate, Int>) {
     }
 
     val primaryColor = MaterialTheme.colorScheme.primary
-    
+
     Chart(
         chart = columnChart(
             columns = listOf(

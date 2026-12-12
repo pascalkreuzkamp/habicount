@@ -14,15 +14,15 @@ import kotlinx.serialization.Serializable
             entity = GeneralActivityType::class,
             parentColumns = ["id"],
             childColumns = ["activityTypeId"],
-            onDelete = ForeignKey.CASCADE // Wenn der Typ gelöscht wird, lösche auch die Logs
+            onDelete = ForeignKey.CASCADE
         )
     ],
-    // Index, um schnelles Nachschlagen pro Tag zu ermöglichen und Duplikate zu verhindern
+    // One entry per type and day, also speeds up lookups by day
     indices = [Index(value = ["activityTypeId", "date"], unique = true)]
 )
 data class GeneralActivityLog(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     val activityTypeId: Int,
-    val date: Long // Timestamp für den Start des Tages
+    val date: Long // start of the day
 )

@@ -1,10 +1,10 @@
 package com.example.repcount
 
 import android.app.Application
-import android.app.NotificationChannel // Import hinzufügen
-import android.app.NotificationManager // Import hinzufügen
-import android.content.Context // Import hinzufügen
-import android.os.Build // Import hinzufügen
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
 
 import androidx.hilt.work.HiltWorkerFactory
@@ -23,24 +23,24 @@ class RepCountApplication : Application(), Configuration.Provider {
             .build()
 
     companion object {
-        const val NFC_NOTIFICATION_CHANNEL_ID = "repcount_nfc_channel" // ID für den Channel
+        const val NFC_NOTIFICATION_CHANNEL_ID = "repcount_nfc_channel"
     }
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel() // Channel beim App-Start erstellen
+        createNotificationChannel()
     }
 
     private fun createNotificationChannel() {
-        // Erstelle den NotificationChannel, aber nur auf API 26+
+        // Notification channels exist from API 26 on
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "NFC Set Added" // Name im System-UI sichtbar
+            val name = "NFC Set Added" // shown in the system settings
             val descriptionText = "Notifications shown when a set is added via NFC"
             val importance = NotificationManager.IMPORTANCE_DEFAULT
             val channel = NotificationChannel(NFC_NOTIFICATION_CHANNEL_ID, name, importance).apply {
                 description = descriptionText
             }
-            // Registriere den Channel beim System; erneutes Registrieren hat keine Auswirkung
+            // Registering an existing channel again is a no-op
             val notificationManager: NotificationManager =
                 getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.createNotificationChannel(channel)

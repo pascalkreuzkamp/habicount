@@ -34,45 +34,41 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val db: AppDatabase, // Injiziere die Haupt-DB für Transaktionen
+    private val db: AppDatabase, // used for the restore transaction
     private val categoryDao: ExerciseCategoryDao,
-    private val variationDao: ExerciseVariationDao, // NEU
-    private val progressDao: UserProgressDao,       // NEU
+    private val variationDao: ExerciseVariationDao,
+    private val progressDao: UserProgressDao,
     private val setDao: WorkoutSetDao,
     private val logDao: DailyLogDao,
     private val generalTypeDao: GeneralActivityTypeDao,
     private val generalLogDao: GeneralActivityLogDao
 ) : ViewModel() {
 
-    // Json Serializer-Instanz
     private val json = Json {
         prettyPrint = true
-        ignoreUnknownKeys = true // Wichtig für zukünftige Migrationen
+        ignoreUnknownKeys = true // keeps imports working when fields are added later
         encodeDefaults = true
     }
 
-    // State für den Bestätigungsdialog (speichert die Uri zur späteren Verwendung)
+    // Holds the selected file until the user confirms the import
     private val _showImportConfirmDialog = MutableStateFlow<Uri?>(null)
     val showImportConfirmDialog = _showImportConfirmDialog.asStateFlow()
 
     fun onExportData(contentResolver: ContentResolver, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // 1. Alle Daten aus den DAOs sammeln
                 val backupData = BackupData(
                     categories = categoryDao.getAllCategoriesList(),
-                    variations = variationDao.getAllVariationsList(), // NEU (muss im DAO ergänzt werden)
-                    userProgress = progressDao.getAllProgressList(),  // NEU (muss im DAO ergänzt werden)
+                    variations = variationDao.getAllVariationsList(),
+                    userProgress = progressDao.getAllProgressList(),
                     sets = setDao.getAllSetsList(),
                     dailyLogs = logDao.getAllLogsList(),
                     generalTypes = generalTypeDao.getAllTypesList(),
                     generalLogs = generalLogDao.getAllLogsList()
                 )
 
-                // 2. In JSON serialisieren
                 val jsonString = json.encodeToString(BackupData.serializer(), backupData)
 
-                // 3. In die gewählte Datei (Uri) schreiben
                 contentResolver.openOutputStream(uri)?.use { outputStream ->
                     outputStream.bufferedWriter().use { writer ->
                         writer.write(jsonString)
@@ -80,19 +76,18 @@ class SettingsViewModel @Inject constructor(
                 }
 
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Export erfolgreich!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Export finished", Toast.LENGTH_SHORT).show()
                 }
 
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Export fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
     }
 
-    // Zeigt den Dialog, wenn auf Import geklickt wird
     fun onImportDataClicked(uri: Uri) {
         _showImportConfirmDialog.value = uri
     }
@@ -101,19 +96,18 @@ class SettingsViewModel @Inject constructor(
         _showImportConfirmDialog.value = null
     }
 
-    // Wird vom Dialog aufgerufen, wenn der Benutzer bestätigt
+    // Called when the user confirms the import
     fun confirmImport(contentResolver: ContentResolver) {
         val uri = _showImportConfirmDialog.value
-        _showImportConfirmDialog.value = null // Dialog schließen
+        _showImportConfirmDialog.value = null
 
         if (uri == null) {
-            Toast.makeText(context, "Importfehler (URI fehlt)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Import failed (missing URI)", Toast.LENGTH_SHORT).show()
             return
         }
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // 1. JSON-String aus der Datei (Uri) lesen
                 val jsonString = contentResolver.openInputStream(uri)?.use { inputStream ->
                     BufferedReader(InputStreamReader(inputStream)).use { reader ->
                         reader.readText()
@@ -121,55 +115,45 @@ class SettingsViewModel @Inject constructor(
                 }
 
                 if (jsonString.isNullOrBlank()) {
-                    throw Exception("Datei ist leer oder konnte nicht gelesen werden.")
+                    throw Exception("The file is empty or could not be read.")
                 }
 
-                // 2. JSON deserialisieren
                 val backupData = json.decodeFromString(BackupData.serializer(), jsonString)
 
-                // 3. Wipe & Restore in einer Transaktion
+                // Wipe and restore in a single transaction
                 db.withTransaction {
-                    // A: ALLES LÖSCHEN
                     categoryDao.clearTable()
-                    variationDao.clearTable() // NEU
-                    progressDao.clearTable()  // NEU
+                    variationDao.clearTable()
+                    progressDao.clearTable()
                     setDao.clearTable()
                     logDao.clearTable()
                     generalTypeDao.clearTable()
                     generalLogDao.clearTable()
 
-                    // B: ALLES NEU EINFÜGEN
-                    
-                    // Map für Foreign-Key-Anpassung
+                    // Old ID to new ID, used to remap foreign keys
                     val categoryIdMap = mutableMapOf<Int, Long>()
                     val variationIdMap = mutableMapOf<Int, Long>()
                     val generalTypeIdMap = mutableMapOf<Int, Long>()
 
-                    // 1. Kategorien
+                    // 1. Categories
                     backupData.categories.forEach { category ->
                         val oldId = category.id
-                        // Insert category (legacy fields are ignored by Room if not in Entity, but they are in Entity now as nullable)
-                        // We want to keep them null in DB? No, we just want to read them.
-                        // Actually, if we insert them, they are stored. That's fine.
                         val newId = categoryDao.insert(category.copy(id = 0))
                         categoryIdMap[oldId] = newId
 
-                        // MIGRATION LOGIC:
-                        // Wenn keine Variations/Progress im Backup waren (alte Version),
-                        // dann erstelle sie aus den Legacy-Feldern der Kategorie.
+                        // Backups from older versions have no variations or progress.
+                        // Create them from the legacy fields of the category.
                         if (backupData.variations.isEmpty() && backupData.userProgress.isEmpty()) {
                             if (category.dailyTargetValue != null && category.targetValuePerSet != null) {
-                                // Erstelle Standard-Variation
                                 val variationId = variationDao.insert(
                                     ExerciseVariation(
                                         categoryId = newId.toInt(),
                                         name = "Standard",
                                         progressionLevel = 1,
-                                        description = "Migriert aus Backup"
+                                        description = "Migrated from backup"
                                     )
                                 ).toInt()
-                                
-                                // Erstelle Progress
+
                                 progressDao.insert(
                                     UserProgress(
                                         categoryId = newId.toInt(),
@@ -179,28 +163,12 @@ class SettingsViewModel @Inject constructor(
                                         targetWeight = category.targetWeight
                                     )
                                 )
-                                
-                                // WICHTIG: Wir müssen auch die Sets migrieren!
-                                // Alte Sets haben variationId = 0 oder so? Nein, alte Sets hatten gar keine variationId.
-                                // Warte, WorkoutSet hatte früher keine variationId?
-                                // Doch, im alten Schema (v1) gab es das nicht.
-                                // Aber BackupData hat Sets mit variationId.
-                                // Wenn das Backup alt ist, hat das JSON für Sets kein "variationId" Feld?
-                                // Dann würde Deserialization failen, außer wir haben Default Value in WorkoutSet.
-                                // WorkoutSet Entity hat variationId.
-                                // Wir müssen prüfen, ob WorkoutSet einen Default hat.
-                                // Wenn nicht, failt der Import von alten Sets.
-                                // Das ist ein Problem.
-                                // Alte Sets: {id: 1, categoryId: 5, reps: 10...}
-                                // Neue Sets: {id: 1, variationId: 10, ...}
-                                // Wir haben categoryId aus WorkoutSet entfernt!
-                                // Das heißt, alte Sets im JSON haben "categoryId", aber kein "variationId".
-                                // Wir brauchen eine Custom Migration für Sets.
+
                             }
                         }
                     }
 
-                    // 2. Variations (NEU)
+                    // 2. Variations
                     backupData.variations.forEach { variation ->
                         val oldId = variation.id
                         val newCategoryId = categoryIdMap[variation.categoryId]?.toInt()
@@ -210,13 +178,12 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
 
-                    // 3. UserProgress (NEU)
+                    // 3. User progress
                     backupData.userProgress.forEach { progress ->
                         val newCategoryId = categoryIdMap[progress.categoryId]?.toInt()
                         val newVariationId = if (progress.currentVariationId != null) variationIdMap[progress.currentVariationId]?.toInt() else null
-                        
+
                         if (newCategoryId != null) {
-                            // RepsPerSet und DailyGoal übernehmen
                             progressDao.insert(progress.copy(id = 0, categoryId = newCategoryId, currentVariationId = newVariationId))
                         }
                     }
@@ -228,46 +195,26 @@ class SettingsViewModel @Inject constructor(
                         generalTypeIdMap[oldId] = newId
                     }
 
-                    // 5. Sets (angepasst auf VariationId)
+                    // 5. Sets, remapped to the new variation IDs
                     val updatedSets = backupData.sets.mapNotNull { set ->
-                        // MIGRATION: Determine Variation ID
                         var newVariationId: Int? = null
-                        
-                        // Case A: New Backup (has variationId)
+
+                        // New backups reference a variation
                         if (set.variationId != 0) {
                             newVariationId = variationIdMap[set.variationId]?.toInt()
-                        } 
-                        // Case B: Old Backup (has categoryId)
+                        }
+                        // Old backups only reference a category. Use the variation created for it in step 1.
                         else if (set.categoryId != null) {
-                            // Find the new category ID
                             val newCategoryId = categoryIdMap[set.categoryId]?.toInt()
                             if (newCategoryId != null) {
-                                // Find the "Standard" variation for this category
-                                // We created it in step 1 if it was missing.
-                                // We need to find the ID of the variation we created/inserted for this category.
-                                // Since we don't have a direct map from Category -> Variation here easily available 
-                                // (we only have oldVariationId -> newVariationId), we might need to look it up.
-                                // But wait, in step 1 (Migration Logic), we created a variation and didn't put it in variationIdMap because there was no old variation ID.
-                                // We need to store it!
-                                
-                                // Let's fix Step 1 to store the created variation ID in a map: oldCategoryId -> newVariationId
-                                // But wait, I can't easily edit Step 1 from here without replacing the whole block.
-                                // I will assume I can fetch it or I need to refactor.
-                                
-                                // Actually, I can just query the DB for the variation of the category?
-                                // Or better, I maintain a map `createdStandardVariations: Map<Int, Int>` (NewCategoryId -> NewVariationId)
-                                // But I can't change the local variables of the previous block easily.
-                                
-                                // Alternative: Query the DAO.
-                                // variationDao.getVariationsForCategory(newCategoryId).firstOrNull()?.id
-                                // This is suspend, so it works.
-                                val variations = variationDao.getVariationsForCategorySync(newCategoryId) // Need to add Sync method or use Flow.first()
+
+                                val variations = variationDao.getVariationsForCategorySync(newCategoryId)
                                 newVariationId = variations.firstOrNull()?.id
                             }
                         }
 
                         if (newVariationId != null) {
-                            // MIGRATION: Value Completed
+                            // Old backups store the value in legacy fields
                             val finalValue = if (set.valueCompleted == 0 && set.repsCompleted != null) {
                                 set.repsCompleted
                             } else {
@@ -275,12 +222,12 @@ class SettingsViewModel @Inject constructor(
                             }
 
                             set.copy(
-                                id = 0, 
+                                id = 0,
                                 variationId = newVariationId,
                                 valueCompleted = finalValue
                             )
                         } else {
-                            null // Verwaistes Set
+                            null // orphaned set
                         }
                     }
                     setDao.insertAll(updatedSets)
@@ -301,13 +248,13 @@ class SettingsViewModel @Inject constructor(
                 }
 
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Import erfolgreich!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Import finished", Toast.LENGTH_SHORT).show()
                 }
 
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Import fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }

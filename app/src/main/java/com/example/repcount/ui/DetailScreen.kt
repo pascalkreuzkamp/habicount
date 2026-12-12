@@ -53,8 +53,8 @@ import androidx.navigation.NavController
 import com.example.repcount.data.ActivityType
 import com.example.repcount.data.ExerciseCategory
 import com.example.repcount.data.ExerciseCategoryDao
-import com.example.repcount.data.UserProgress // NEU
-import com.example.repcount.data.UserProgressDao // NEU
+import com.example.repcount.data.UserProgress
+import com.example.repcount.data.UserProgressDao
 import com.example.repcount.data.WorkoutSet
 import com.example.repcount.data.WorkoutSetDao
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -65,10 +65,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.time.LocalDate // HINZUGEFÜGT
-import java.time.ZoneId // HINZUGEFÜGT
-import java.time.format.DateTimeFormatter // HINZUGEFÜGT
-import java.time.format.FormatStyle // HINZUGEFÜGT
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
 import androidx.compose.foundation.background
@@ -101,7 +101,7 @@ class DetailViewModel @Inject constructor(
     private val exerciseCategoryDao: ExerciseCategoryDao,
     private val userProgressDao: UserProgressDao,
     private val workoutSetDao: WorkoutSetDao,
-    private val repository: com.example.repcount.data.repository.WorkoutRepository // NEU
+    private val repository: com.example.repcount.data.repository.WorkoutRepository
 ) : ViewModel() {
 
     val categoryId: Int = savedStateHandle.get<Int>("categoryId") ?: 0
@@ -109,12 +109,12 @@ class DetailViewModel @Inject constructor(
     private val dateString: String = savedStateHandle.get<String>("date") ?: LocalDate.now().toString()
     val selectedDate: LocalDate = LocalDate.parse(dateString)
 
-    val category: StateFlow<ExerciseCategory?> = 
+    val category: StateFlow<ExerciseCategory?> =
         exerciseCategoryDao.getCategoryById(categoryId)
             .filterNotNull()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val workoutSets: StateFlow<List<WorkoutSet>> = 
+    val workoutSets: StateFlow<List<WorkoutSet>> =
         workoutSetDao.getSetsForDay(
             categoryId = categoryId,
             startTime = getStartOfDay(selectedDate),
@@ -126,7 +126,6 @@ class DetailViewModel @Inject constructor(
         userProgressDao.getProgressForCategory(categoryId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // --- Stats Logic ---
     val heatmapData: StateFlow<Map<LocalDate, Int>> = repository.getDailyVolumeForCategory(categoryId)
         .map { volumes ->
             volumes.associate { daily ->
@@ -167,23 +166,23 @@ class DetailViewModel @Inject constructor(
     }
 
     fun updateCategoryAndProgress(
-        name: String, 
-        dailyTarget: String, 
-        valuePerSet: String, 
-        weight: String?, 
+        name: String,
+        dailyTarget: String,
+        valuePerSet: String,
+        weight: String?,
         repetitionRate: String,
-        scheduledDayMask: Int? // Added scheduledDayMask
+        scheduledDayMask: Int?
     ) {
         viewModelScope.launch {
             val currentCategory = category.value ?: return@launch
             val currentProgress = progress.value
-            
+
             val rate = repetitionRate.toIntOrNull() ?: currentCategory.repetitionRateInDays
-            
+
             val updatedCategory = currentCategory.copy(
                 name = name,
                 repetitionRateInDays = if (rate < 0) currentCategory.repetitionRateInDays else rate,
-                scheduledDayMask = scheduledDayMask // Save scheduledDayMask
+                scheduledDayMask = scheduledDayMask
             )
             exerciseCategoryDao.update(updatedCategory)
 
@@ -235,8 +234,6 @@ class DetailViewModel @Inject constructor(
     }
 }
 
-
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
@@ -249,15 +246,14 @@ fun DetailScreen(
     val sets by viewModel.workoutSets.collectAsState()
     val progress by viewModel.progress.collectAsState()
 
-    // Stats
     val heatmapData by viewModel.heatmapData.collectAsState()
     val totalVolume by viewModel.totalVolume.collectAsState()
     val maxWeight by viewModel.maxWeight.collectAsState()
     val currentStreak by viewModel.currentStreak.collectAsState()
 
-    val selectedDate = viewModel.selectedDate 
+    val selectedDate = viewModel.selectedDate
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-    val displayDate = if (selectedDate == LocalDate.now()) "Heute" else selectedDate.format(dateFormatter)
+    val displayDate = if (selectedDate == LocalDate.now()) "Today" else selectedDate.format(dateFormatter)
 
     var showEditCategoryDialog by remember { mutableStateOf(false) }
     var showEditSetDialog by remember { mutableStateOf<WorkoutSet?>(null) }
@@ -325,7 +321,6 @@ fun DetailScreen(
                     .padding(padding),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                // 1. Header Card
                 item {
                     Card(
                         modifier = Modifier
@@ -339,7 +334,7 @@ fun DetailScreen(
                                         clipboardManager.setText(AnnotatedString(nfcUri))
                                         Toast.makeText(
                                             context,
-                                            "NFC Adresse kopiert:\n$nfcUri",
+                                            "NFC address copied:\n$nfcUri",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -359,23 +354,23 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.SpaceAround
                             ) {
                                 val targetSuffix = when (categoryValue.activityType) {
-                                    ActivityType.TIME -> " Sek." else -> " Wdh."
+                                    ActivityType.TIME -> " s" else -> " reps"
                                 }
                                 val setSuffix = when (categoryValue.activityType) {
-                                     ActivityType.TIME -> " Sek./Satz" else -> " Wdh./Satz"
+                                     ActivityType.TIME -> " s/set" else -> " reps/set"
                                 }
 
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Tagesziel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Daily goal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${progress?.dailyGoal ?: 0}$targetSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                     Text("Pro Satz", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                     Text("Per set", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                      Text("${progress?.repsPerSet ?: 0}$setSuffix", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 }
                                 if(categoryValue.activityType == ActivityType.WEIGHTED && progress?.targetWeight != null) {
                                      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                         Text("Zielgewicht", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                         Text("Target weight", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                          Text("${progress?.targetWeight} kg", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                      }
                                 }
@@ -384,28 +379,27 @@ fun DetailScreen(
                     }
                 }
 
-                // 2. Stats Section
                 item {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(
-                            "Statistiken",
+                            "Statistics",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatCard(
                                 title = "Streak",
-                                value = "$currentStreak Tage",
+                                value = "$currentStreak days",
                                 icon = Icons.Default.LocalFireDepartment,
                                 modifier = Modifier.weight(1f)
                             )
                             StatCard(
-                                title = "Max Gewicht",
+                                title = "Max weight",
                                 value = "${maxWeight.toInt()} kg",
                                 icon = Icons.Default.FitnessCenter,
                                 modifier = Modifier.weight(1f)
@@ -413,8 +407,8 @@ fun DetailScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         StatCard(
-                            title = "Gesamtvolumen",
-                            value = "$totalVolume ${if (categoryValue.activityType == ActivityType.TIME) "Sek." else "Wdh."}",
+                            title = "Total volume",
+                            value = "$totalVolume ${if (categoryValue.activityType == ActivityType.TIME) "s" else "reps"}",
                             icon = Icons.Default.Timeline,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -422,7 +416,7 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            "Aktivität (Letzte 3 Monate)",
+                            "Activity (last 3 months)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -436,7 +430,7 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            "Verlauf",
+                            "History",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -444,23 +438,21 @@ fun DetailScreen(
                         if (heatmapData.isNotEmpty()) {
                             TrendChart(heatmapData = heatmapData)
                         } else {
-                            Text("Keine Daten verfügbar", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                            Text("No data available", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
                         }
                     }
                 }
 
                 item { Spacer(modifier = Modifier.height(16.dp)) }
 
-                // 3. Sets Title
                 item {
                     Text(
-                        "Protokollierte Sätze für $displayDate",
+                        "Logged sets for $displayDate",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
-                
-                // 4. Sets List
+
                 items(sets, key = { it.id }) { workoutSet ->
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         WorkoutSetItem(
@@ -476,8 +468,6 @@ fun DetailScreen(
     }
 }
 
-
-
 @Composable
 fun DeleteConfirmationDialog(
     workoutSet: WorkoutSet,
@@ -487,37 +477,36 @@ fun DeleteConfirmationDialog(
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Satz löschen?") },
-        text = { Text("Möchtest du den Satz vom ${dateFormat.format(workoutSet.timestamp)} mit ${workoutSet.valueCompleted} Wiederholungen wirklich löschen?") },
+        title = { Text("Delete set?") },
+        text = { Text("Delete the set from ${dateFormat.format(workoutSet.timestamp)} with ${workoutSet.valueCompleted} reps?") },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
-                Text("Löschen")
+                Text("Delete")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
 }
 
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutSetItem(
     workoutSet: WorkoutSet,
-    categoryType: ActivityType, // Typ hinzugefügt
+    categoryType: ActivityType,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
     val valueSuffix = when (categoryType) {
-        ActivityType.TIME -> " Sek."
-        else -> " Wdh."
+        ActivityType.TIME -> " s"
+        else -> " reps"
     }
 
     Card(
@@ -552,16 +541,16 @@ fun WorkoutSetItem(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) { // Row für Wert und Gewicht
+            Row(verticalAlignment = Alignment.CenterVertically) {
                  Text(
-                    "${workoutSet.valueCompleted}${valueSuffix.trim()}", // Angepasst
+                    "${workoutSet.valueCompleted}${valueSuffix.trim()}",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold
                 )
                 if (categoryType == ActivityType.WEIGHTED && workoutSet.weightUsed != null) {
                     Text(
-                        " @ ${workoutSet.weightUsed} kg", // Gewicht hinzugefügt
-                        style = MaterialTheme.typography.bodyMedium, // Etwas kleiner
+                        " @ ${workoutSet.weightUsed} kg",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp)
                     )

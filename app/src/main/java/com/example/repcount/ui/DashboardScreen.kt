@@ -73,17 +73,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi // Für FlowRow
-import androidx.compose.foundation.layout.FlowRow               // Für FlowRow
-import androidx.compose.material3.FilterChip                   // Für Chips
-// ChipColors and ChipDefaults are unused, commented out
-// import androidx.compose.material3.ChipColors                    // Optional für Styling
-// import androidx.compose.material3.ChipDefaults                  // Optional für Styling
-// rememberCoroutineScope is unused, commented out
-// import androidx.compose.runtime.rememberCoroutineScope           // Für Dialoge
-import com.example.repcount.data.GeneralActivityType           // Für Datenmodell
-// Delete Icon is unused, commented out
-// import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import com.example.repcount.data.GeneralActivityType
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -108,7 +101,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Switch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) // Added ExperimentalLayoutApi
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
@@ -117,15 +110,13 @@ fun DashboardScreen(
     val dashboardItems by viewModel.dashboardItems.collectAsState()
     val currentDate by viewModel.currentDate.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-    var showDeactivateActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) } // Für ExerciseCategory
+    var showDeactivateActivityDialog by remember { mutableStateOf<ExerciseCategory?>(null) }
 
-    // NEU: States für General Activities
     val generalTypes by viewModel.generalActivityTypes.collectAsState()
     val toggledTypes by viewModel.toggledGeneralActivities.collectAsState()
     var showAddGeneralActivityDialog by remember { mutableStateOf(false) }
     var showDeleteGeneralActivityDialog by remember { mutableStateOf<GeneralActivityType?>(null) }
 
-    // NEU: Wochenfortschritt sammeln
     val weeklyProgress by viewModel.weeklyProgress.collectAsState()
 
     val timerState by viewModel.timerState.collectAsState()
@@ -133,18 +124,16 @@ fun DashboardScreen(
     val timerRemaining by viewModel.timerRemainingSeconds.collectAsState()
     val timerTarget by viewModel.timerTargetSeconds.collectAsState()
 
-    // General Stats
     val weeklySetsCount by viewModel.weeklySetsCount.collectAsState()
     val weeklySetCounts by viewModel.weeklySetCounts.collectAsState()
     val globalHeatmapData by viewModel.globalHeatmapData.collectAsState()
     val globalStreak by viewModel.globalStreak.collectAsState()
 
-    // Back Handler: If not today, go back to today
+    // Back goes to today first
     BackHandler(enabled = currentDate != LocalDate.now()) {
         viewModel.setCurrentDate(LocalDate.now())
     }
 
-    // Remove Pager related code
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -164,7 +153,7 @@ fun DashboardScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                // 1. Datum Navigation
+                // Date navigation
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,7 +165,7 @@ fun DashboardScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Day")
                     }
                     Text(
-                        text = if (currentDate == LocalDate.now()) "Heute" else currentDate.format(dateFormatter),
+                        text = if (currentDate == LocalDate.now()) "Today" else currentDate.format(dateFormatter),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -185,7 +174,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 2. Große Aktivitäten (Fixed)
+                // General activities
                 androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -210,19 +199,19 @@ fun DashboardScreen(
                         androidx.compose.material3.FilledTonalIconButton(
                             onClick = { showAddGeneralActivityDialog = true }
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Neue allgemeine Aktivität hinzufügen")
+                            Icon(Icons.Default.Add, contentDescription = "Add general activity")
                         }
                     }
                 }
 
-                // 3. Scrollable Content Area
+                // Scrollable content
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)
                 ) {
-                    // Trainingsaktivitäten
+                    // Training activities
                     items(dashboardItems, key = { it.category.id }) { item ->
                         DashboardItemView(
                             item = item,
@@ -240,7 +229,7 @@ fun DashboardScreen(
 
                     item { Spacer(modifier = Modifier.height(16.dp)) }
 
-                    // Statistiken aller Aktivitäten (inkl. Wochenziel)
+                    // Statistics including the weekly goal
                     item {
                         val (currentDays, goalDays) = weeklyProgress
                         GeneralStatsCard(
@@ -258,7 +247,6 @@ fun DashboardScreen(
 
                     item { Spacer(modifier = Modifier.height(32.dp)) }
 
-                    // Einstellungen Button
                     item {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
@@ -270,7 +258,7 @@ fun DashboardScreen(
                             ) {
                                 Icon(Icons.Default.Settings, contentDescription = null)
                                 Spacer(modifier = Modifier.size(8.dp))
-                                Text("Einstellungen")
+                                Text("Settings")
                             }
                         }
                     }
@@ -278,7 +266,6 @@ fun DashboardScreen(
             }
         }
 
-        // --- Dialogs ---
         if (showAddDialog) {
             AddActivityDialog(
                 onDismiss = { showAddDialog = false },
@@ -341,32 +328,30 @@ fun DashboardScreen(
             onCancel = viewModel::cancelTimer
         )
 
-    } // Ende Box
+    }
 }
 
 @Composable
-fun DeactivateActivityConfirmationDialog( // Umbenannt
+fun DeactivateActivityConfirmationDialog(
     category: ExerciseCategory,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aktivität deaktivieren?") }, // Titel angepasst
-        // Text angepasst, um die Auswirkung zu erklären
-        text = { Text("Möchtest du die Aktivität '${category.name}' ab dem aktuell ausgewählten Tag deaktivieren? Sie wird an diesem und zukünftigen Tagen nicht mehr angezeigt. Vergangene Einträge bleiben erhalten.") },
+        title = { Text("Deactivate activity?") },
+        text = { Text("Deactivate '${category.name}' from the selected day on? It will no longer show up on that day or later. Past entries are kept.") },
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                // Farbe ggf. anpassen (nicht mehr Error, vielleicht Primary oder Default)
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("Deaktivieren") // Button-Text angepasst
+                Text("Deactivate")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
@@ -382,12 +367,12 @@ fun AddGeneralActivityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Neue allgemeine Aktivität") },
+        title = { Text("New general activity") },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name (z.B. Bouldern)") },
+                label = { Text("Name (e.g. Bouldering)") },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -397,14 +382,14 @@ fun AddGeneralActivityDialog(
                 if (name.isNotBlank()) {
                     onConfirm(name)
                 }
-                onDismiss() // Close dialog after confirm button press regardless of input
+                onDismiss()
             }) {
-                Text("Hinzufügen")
+                Text("Add")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
@@ -418,19 +403,19 @@ fun DeleteGeneralActivityDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aktivität löschen?") },
-        text = { Text("Möchtest du '${activityType.name}' wirklich löschen? Alle zugehörigen Log-Einträge werden ebenfalls entfernt.") },
+        title = { Text("Delete activity?") },
+        text = { Text("Delete '${activityType.name}'? All of its log entries will be removed as well.") },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
-                Text("Löschen")
+                Text("Delete")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
@@ -440,7 +425,7 @@ fun DeleteGeneralActivityDialog(
 @Composable
 fun AddActivityDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, ActivityType, String, String, String?, String, Int?) -> Unit // Added scheduledDayMask
+    onConfirm: (String, ActivityType, String, String, String?, String, Int?) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var dailyTarget by remember { mutableStateOf("") }
@@ -448,31 +433,26 @@ fun AddActivityDialog(
     var weight by remember { mutableStateOf<String?>(null) }
     var repetitionRate by remember { mutableStateOf("1") }
     var selectedType by remember { mutableStateOf(ActivityType.REPETITION) }
-    
-    // Scheduling Mode: false = Weekdays (Default), true = Interval
+
+    // Weekday mode is the default. Mask bits: 1 = Mon, 2 = Tue, ... 64 = Sun.
     var isIntervalMode by remember { mutableStateOf(false) }
-    // Weekday Mask: 1=Mon, 2=Tue, ... 64=Sun
-    // Default to all days selected or just Monday? Let's default to current day or empty?
-    // User said "standardmäßig auf wochentage", usually implies some default selection or just the mode.
-    // Let's default to 0 (none) or maybe the current day? Let's stick to 0 for now, user can select.
-    // Actually, for better UX, maybe select all? Or just leave empty.
     var selectedWeekdays by remember { mutableStateOf(0) }
 
     val dailyTargetLabel = when (selectedType) {
-        ActivityType.TIME -> "Tagesziel (Sek.)"
-        else -> "Tagesziel (Wdh.)"
+        ActivityType.TIME -> "Daily goal (s)"
+        else -> "Daily goal (reps)"
     }
     val valuePerSetLabel = when (selectedType) {
-        ActivityType.TIME -> "Dauer pro Satz (Sek.)"
-        else -> "Wdh. pro Satz"
+        ActivityType.TIME -> "Duration per set (s)"
+        else -> "Reps per set"
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Neue Aktivität") },
+        title = { Text("New activity") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()) // Allow vertical scrolling for small screens
+                modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
                     value = name,
@@ -483,9 +463,8 @@ fun AddActivityDialog(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Text("Aktivitätstyp", style = MaterialTheme.typography.labelMedium)
+                Text("Activity type", style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(8.dp))
-                // Horizontal Scrollable Row for Activity Types
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -510,19 +489,17 @@ fun AddActivityDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                
-                // Scheduling Section
-                Text("Zeitplan", style = MaterialTheme.typography.labelMedium)
+
+                Text("Schedule", style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Switch for Interval Mode
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isIntervalMode) "Intervall-Modus" else "Wochentage-Modus",
+                        text = if (isIntervalMode) "Interval mode" else "Weekday mode",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Switch(
@@ -530,23 +507,21 @@ fun AddActivityDialog(
                         onCheckedChange = { isIntervalMode = it }
                     )
                 }
-                
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (isIntervalMode) {
-                    // Interval Mode
                     OutlinedTextField(
                         value = repetitionRate,
                         onValueChange = { repetitionRate = it },
-                        label = { Text("Wiederholen alle (Tage)") },
+                        label = { Text("Repeat every (days)") },
                         leadingIcon = { Icon(Icons.Default.Repeat, contentDescription = null) },
-                        placeholder = { Text("1 = Täglich") },
+                        placeholder = { Text("1 = daily") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    // Weekday Mode
-                    Text("Wochentage wählen:", style = MaterialTheme.typography.bodySmall)
+                    Text("Choose weekdays:", style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
@@ -590,11 +565,11 @@ fun AddActivityDialog(
                     value = valuePerSet,
                     onValueChange = { valuePerSet = it },
                     label = { Text(valuePerSetLabel) },
-                    leadingIcon = { 
+                    leadingIcon = {
                         Icon(
-                            if (selectedType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh, 
+                            if (selectedType == ActivityType.TIME) Icons.Default.Timer else Icons.Default.Refresh,
                             contentDescription = null
-                        ) 
+                        )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -605,7 +580,7 @@ fun AddActivityDialog(
                     OutlinedTextField(
                         value = weight ?: "",
                         onValueChange = { weight = it.ifBlank { null } },
-                        label = { Text("Gewicht (z.B. kg)") },
+                        label = { Text("Weight (kg)") },
                         leadingIcon = { Icon(Icons.Default.FitnessCenter, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
@@ -625,12 +600,12 @@ fun AddActivityDialog(
                     if (!isIntervalMode) selectedWeekdays else null
                 )
             }) {
-                Text("Hinzufügen")
+                Text("Add")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text("Cancel")
             }
         }
     )
@@ -649,19 +624,19 @@ fun DashboardItemView(
     val progress = item.userProgress
     val variation = item.currentVariation
 
-    // Fallback values if progress is missing (e.g. old data)
+    // Fallback for old data without progress
     val dailyTarget = progress?.dailyGoal ?: 0
     val targetPerSet = progress?.repsPerSet ?: 0
     val variationName = variation?.name ?: "Standard"
 
     val valueSuffix = when (category.activityType) {
-        ActivityType.TIME -> " Sek."
-        else -> " Wdh."
+        ActivityType.TIME -> " s"
+        else -> " reps"
     }
     val targetValuePerSetSuffix = when (category.activityType) {
-        ActivityType.TIME -> " Sek./Satz"
-        ActivityType.WEIGHTED -> " Wdh./Satz @ ${progress?.targetWeight ?: "-"} kg"
-        else -> " Wdh./Satz"
+        ActivityType.TIME -> " s/set"
+        ActivityType.WEIGHTED -> " reps/set @ ${progress?.targetWeight ?: "-"} kg"
+        else -> " reps/set"
     }
 
     val goalReached = item.valueToday >= dailyTarget && dailyTarget > 0
@@ -674,7 +649,7 @@ fun DashboardItemView(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp) // Increased padding
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .defaultMinSize(minHeight = 100.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -682,7 +657,7 @@ fun DashboardItemView(
                     onLongPress = { onLongClick(item) }
                 )
             },
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), // Increased elevation
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
@@ -705,7 +680,7 @@ fun DashboardItemView(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Ziel: ${dailyTarget}${valueSuffix}",
+                    text = "Goal: ${dailyTarget}${valueSuffix}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -750,7 +725,7 @@ fun DashboardItemView(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                
+
                 androidx.compose.material3.FilledTonalIconButton(
                     onClick = { onAddSet(item) },
                     modifier = Modifier.size(40.dp)
@@ -778,20 +753,20 @@ fun WeeklyProgressContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Wochenziel",
+                text = "Weekly goal",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "$currentDays / $goalDays Tage",
+                text = "$currentDays / $goalDays days",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         val progress = if (goalDays > 0) {
             (currentDays.toFloat() / goalDays.toFloat()).coerceIn(0f, 1f)
         } else {
@@ -832,44 +807,41 @@ fun GeneralStatsCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Statistiken",
+                text = "Statistics",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(16.dp))
-            
-            // 1. Streak & Total Sets Row
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatCard(
                     title = "Streak",
-                    value = "$globalStreak Tage",
+                    value = "$globalStreak days",
                     icon = androidx.compose.material.icons.Icons.Filled.Whatshot,
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    title = "Sätze (Woche)",
+                    title = "Sets (week)",
                     value = "$weeklySetsCount",
                     icon = androidx.compose.material.icons.Icons.Filled.FitnessCenter,
                     modifier = Modifier.weight(1f)
                 )
             }
-            
+
             Spacer(modifier = Modifier.height(16.dp))
-            
-            // 2. Weekly Goal (Wochenziel) - Moved inside
+
             WeeklyProgressContent(
                 currentDays = currentDays,
                 goalDays = goalDays
             )
 
             Spacer(modifier = Modifier.height(16.dp))
-            
-            // 3. Calendar (Kalender)
+
             Text(
-                text = "Kalender",
+                text = "Calendar",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
